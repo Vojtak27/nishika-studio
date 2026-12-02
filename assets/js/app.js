@@ -1,11 +1,11 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.4.3';
-import { encodeGIF } from './gif.js?v=0.4.3';
-import { detectFrames } from './slicing.js?v=0.4.3';
+import { autoAlign } from './align.js?v=0.4.4';
+import { encodeGIF } from './gif.js?v=0.4.4';
+import { detectFrames } from './slicing.js?v=0.4.4';
 
-export const APP_VERSION = '0.4.3';
+export const APP_VERSION = '0.4.4';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
@@ -585,10 +585,13 @@ function autoDetectSlices(mode) {
   const results = sources.map(c => detectFrames(c, isStrip ? 4 : 2, limits)).filter(r => r.ok);
   if (results.length) {
     const avg = (k) => results.reduce((a, r) => a + r[k], 0) / results.length;
+    const max = (k) => Math.max(...results.map(r => r[k]));
     setSlider(`${prefix}ox`, avg('ox'));
     setSlider(`${prefix}gap`, avg('gap'));
-    setSlider(`${prefix}ot`, avg('ot'));
-    setSlider(`${prefix}ob`, avg('ob'));
+    // horní/dolní okraj: větší z obou skenů – radši oříznout pár px obrazu
+    // než nechat ve snímku proužek filmu
+    setSlider(`${prefix}ot`, max('ot'));
+    setSlider(`${prefix}ob`, max('ob'));
     showToast('Políčka nalezena automaticky – zkontroluj žluté rámečky.', 'success');
   } else {
     showToast('Políčka se nepodařilo najít automaticky, nastav okraje posuvníky.', 'warn', 4500);

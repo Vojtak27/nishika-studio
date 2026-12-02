@@ -114,11 +114,19 @@ export function detectFrames(canvas, n, limits) {
     }
     if (inMargin || inGap) emptyCols.push(x);
   }
-  let base = null;
+  // barva filmové podložky (průměr) a její „zrno“ (rozptyl) z nalezených mezer
+  let base = null, baseTol = 14;
   if (emptyCols.length) {
-    let s = 0, cnt = 0;
-    for (const x of emptyCols) for (let yy = Math.round(h * 0.2); yy < Math.round(h * 0.8); yy++) { s += img.y[yy * w + x]; cnt++; }
+    let s = 0, s2 = 0, cnt = 0;
+    for (const x of emptyCols) {
+      for (let yy = Math.round(h * 0.2); yy < Math.round(h * 0.8); yy++) {
+        const v = img.y[yy * w + x];
+        s += v; s2 += v * v; cnt++;
+      }
+    }
     base = s / cnt;
+    const sd = Math.sqrt(Math.max(0, s2 / cnt - base * base));
+    baseTol = Math.min(14, Math.max(6, 2.5 * sd));
   }
   const x0 = Math.round(oxPx + fw * 0.1), x1 = Math.round(oxPx + (n - 1) * (fw + gapPx) + fw * 0.9);
   const rowStd = profile(img, 'row', x0, x1);
@@ -128,10 +136,33 @@ export function detectFrames(canvas, n, limits) {
     for (let x = x0; x < x1; x++) s += img.y[yy * w + x];
     rowMean[yy] = s / Math.max(1, x1 - x0);
   }
-  const isMarginRow = (yy) => rowStd[yy] < colP.T * 1.2 && (base === null || Math.abs(rowMean[yy] - base) < 8);
+  // Okrajový řádek = skoro celý má barvu filmové podložky. Počítá se podíl
+  // pixelů, ne průměr – v okraji filmu bývá natištěný text (číslo políčka,
+  // KODAK 400…) nebo tečka z LED, a ty nesmí hledání okraje zastavit.
+  const isMarginRow = (yy) => {
+    if (base === null) return rowStd[yy] < colP.T * 1.2;
+    let near = 0, cnt = 0;
+    for (let x = x0; x < x1; x += 2) {
+      if (Math.abs(img.y[yy * w + x] - base) < baseTol) near++;
+      cnt++;
+    }
+    return near / Math.max(1, cnt) >= 0.85;
+  };
   const maxRows = Math.round((limits.oyMax / 100) * h);
-  let top = 0; while (top < maxRows && isMarginRow(top)) top++;
-  let bottom = 0; while (bottom < maxRows && isMarginRow(h - 1 - bottom)) bottom++;
+  // Okraj končí tam, kde začíná souvislý pás obrazu (min. 3 % výšky) –
+  // jednotlivé řádky s textem nebo tečkou uvnitř okraje hledání nepřeruší.
+  const K = Math.max(3, Math.round(h * 0.03));
+  const edgeRun = (rowAt) => {
+    if (!isMarginRow(rowAt(0))) return 0; // u kraje žádný okraj filmu není
+    let lastMargin = 0, content = 0;
+    for (let i = 0; i < maxRows; i++) {
+      if (isMarginRow(rowAt(i))) { lastMargin = i + 1; content = 0; }
+      else if (++content >= K) break;
+    }
+    return lastMargin;
+  };
+  let top = edgeRun((i) => i);
+  let bottom = edgeRun((i) => h - 1 - i);
   // Kontrola podle formátu Nishiky N8000: na jedno běžné políčko 35mm filmu
   // (36 × 24 mm) dává dva snímky → snímek je zhruba 17 × 24 mm na výšku
   // (šířka : výška ≈ 0,72). Skener ale často kus výšky ořízne, takže na
