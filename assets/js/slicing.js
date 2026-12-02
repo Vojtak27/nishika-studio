@@ -6,8 +6,8 @@
 // jsou stejně široká a pravidelně rozmístěná, takže stačí najít kombinaci
 // (vnější okraj, mezera), při které do okrajů a mezer padne co nejvíc
 // prázdných sloupců a co nejméně sloupců s kresbou. Stejně se pak hledá
-// horní a dolní okraj podle řádků, zkontrolovaný proti formátu políčka
-// Nishiky N8000 (poměr stran cca 0,82, na výšku).
+// horní a dolní okraj podle řádků, zkontrolovaný proti formátu snímku
+// Nishiky N8000 (dva snímky na jednom políčku 36 × 24 mm → cca 17 × 24 mm).
 //
 // Parametry odpovídají posuvníkům v UI (procenta šířky/výšky skenu).
 // =========================================================================
@@ -132,16 +132,16 @@ export function detectFrames(canvas, n, limits) {
   const maxRows = Math.round((limits.oyMax / 100) * h);
   let top = 0; while (top < maxRows && isMarginRow(top)) top++;
   let bottom = 0; while (bottom < maxRows && isMarginRow(h - 1 - bottom)) bottom++;
-  // Kontrola podle formátu Nishiky N8000 / Nimsla: obrazové políčko má
-  // na skenech poměr šířka : výška ≈ 0,82 (cca 18 × 22 mm, na výšku).
-  // Když okraje nalezené podle barvy dávají nesmyslný poměr (např. tmavá
-  // obloha splynula s filmem), dopočítá se výška políčka ze šířky.
-  const FRAME_RATIO = 18 / 22;
+  // Kontrola podle formátu Nishiky N8000: na jedno běžné políčko 35mm filmu
+  // (36 × 24 mm) dává dva snímky → snímek je zhruba 17 × 24 mm na výšku
+  // (šířka : výška ≈ 0,72). Skener ale často kus výšky ořízne, takže na
+  // skenu vychází poměr klidně až ~0,85. Mimo rozumné meze jde nejspíš o
+  // tmavou oblohu splývající s filmem – pak věříme kratšímu okraji
+  // (tmavá obloha okraj jen prodlouží, nikdy nezkrátí).
+  const NOMINAL_RATIO = 17 / 24;
   const ratio = fw / Math.max(1, h - top - bottom);
-  if (ratio < FRAME_RATIO * 0.94 || ratio > FRAME_RATIO * 1.06) {
-    const fh = Math.min(h, fw / FRAME_RATIO);
-    // Tmavá obloha okraj vždy jen prodlouží, nikdy nezkrátí → kratšímu
-    // z obou nalezených okrajů věříme, druhý dopočítáme z poměru stran.
+  if (ratio > 0.95 || ratio < 0.6) {
+    const fh = Math.min(h, fw / NOMINAL_RATIO);
     if (top <= bottom) bottom = Math.max(0, h - fh - top);
     else top = Math.max(0, h - fh - bottom);
     if (top + bottom + fh > h + 1) top = bottom = Math.max(0, (h - fh) / 2);

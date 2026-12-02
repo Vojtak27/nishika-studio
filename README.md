@@ -7,7 +7,7 @@ Všechno běží lokálně v prohlížeči a fotky se nikam neodesílají.
 
 ## Co umí
 
-1. **Import:** 4 samostatné fotky, 2 skeny po dvou políčkách, nebo 1 dlouhý pás se 4 políčky. Políčka na skenu se najdou **automaticky** (prázdné mezery mezi políčky + kontrola formátu N8000 18 × 24 mm), posuvníky slouží k doladění.
+1. **Import:** Nishika dá na jedno běžné políčko 35mm filmu (36 × 24 mm) dva snímky, takže jedna 3D fotka zabere 2 políčka. Výchozí režim jsou proto **2 skeny z laborky**, každý se 2 snímky. Jde nahrát i 1 dlouhý pás se 4 snímky nebo 4 samostatné fotky. Snímky na skenu se najdou **automaticky** podle prázdných mezer a výsledek se zkontroluje proti formátu snímku (cca 17 × 24 mm). Posuvníky slouží k doladění, horní i dolní okraj zvlášť. Když animace „skáče“, tlačítko **Prohodit pořadí skenů** to srovná, protože film jde ve foťáku opačným směrem.
 2. **Zarovnání:**
    - automatické: hrubé hledání na zmenšeném obrazu a zpřesnění v plném rozlišení, odolné vůči rozdílné expozici,
    - ruční: tažení myší nebo prstem, posun o 1 px šipkami (Shift = 10 px), jemné pootočení,

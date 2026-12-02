@@ -16,8 +16,8 @@
   <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Styly jsou předkompilované (npm run build) – žádný Tailwind z CDN za běhu.
        Parametr ?v= mění verze, aby prohlížeč nenačítal starý soubor z cache. -->
-  <link rel="stylesheet" href="assets/css/app.css?v=0.4.1" />
-  <script type="module" src="assets/js/app.js?v=0.4.1"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=0.4.2" />
+  <script type="module" src="assets/js/app.js?v=0.4.2"></script>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-kodak selection:text-black">
 
@@ -99,19 +99,19 @@
 
       <!-- Import Mode Tabs -->
       <div class="grid grid-cols-3 gap-2 bg-panel p-1.5 rounded-2xl border border-zinc-800">
-        <button data-import-mode="4files" class="import-mode-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium bg-panelLight text-white shadow transition">
-          4 samostatné fotky
-        </button>
-        <button data-import-mode="2pairs" class="import-mode-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition">
-          2 snímky (po dvou)
+        <button data-import-mode="2pairs" class="import-mode-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium bg-panelLight text-white shadow transition">
+          2 skeny z laborky
         </button>
         <button data-import-mode="1strip" class="import-mode-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition">
-          1 dlouhý pás (4 políčka)
+          1 dlouhý pás (4 snímky)
+        </button>
+        <button data-import-mode="4files" class="import-mode-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition">
+          4 samostatné fotky
         </button>
       </div>
 
       <!-- Mode A: 4 Separate Files -->
-      <div id="import-4files" class="import-box bg-panel border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
+      <div id="import-4files" class="import-box hidden bg-panel border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="font-semibold text-white text-sm sm:text-base">Vyber 4 půlformátové fotky</h3>
@@ -129,11 +129,11 @@
       </div>
 
       <!-- Mode B: 2 Pairs -->
-      <div id="import-2pairs" class="import-box hidden bg-panel border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
+      <div id="import-2pairs" class="import-box bg-panel border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 class="font-semibold text-white text-sm sm:text-base">Nahraj 2 skeny (každý obsahuje 2 políčka vedle sebe)</h3>
-            <p class="text-xs text-zinc-400">Aplikace sama najde obě políčka na každém skenu. Okraje a středovou mezeru můžeš doladit posuvníky.</p>
+            <h3 class="font-semibold text-white text-sm sm:text-base">Nahraj 2 skeny z laborky (v každém políčku filmu jsou 2 snímky)</h3>
+            <p class="text-xs text-zinc-400">Nishika dá na jedno běžné políčko 35mm filmu (36 × 24 mm) dva snímky, jedna fotka tak zabere 2 políčka. Vyber oba skeny najednou nebo postupně, appka sama najde snímky a mezeru mezi nimi.</p>
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat 2 skeny
@@ -142,8 +142,18 @@
         </div>
         <div id="preview-2pairs-wrap" class="hidden space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <canvas id="canvas-pair-0" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
-            <canvas id="canvas-pair-1" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
+            <div class="relative">
+              <canvas id="canvas-pair-0" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-kodak text-[11px] font-semibold">Snímky 1 + 2</span>
+            </div>
+            <div class="relative">
+              <canvas id="canvas-pair-1" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-kodak text-[11px] font-semibold">Snímky 3 + 4</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+            <span>Když animace „skáče“ (pořadí 3‑4‑1‑2), skeny prohoď – film jde ve foťáku opačným směrem.</span>
+            <button id="btn-swap-pairs" class="px-3 py-1.5 rounded-lg bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-white text-xs font-semibold">⇄ Prohodit pořadí skenů</button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
             <div>

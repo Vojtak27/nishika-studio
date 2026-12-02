@@ -1,16 +1,16 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.4.1';
-import { encodeGIF } from './gif.js?v=0.4.1';
-import { detectFrames } from './slicing.js?v=0.4.1';
+import { autoAlign } from './align.js?v=0.4.2';
+import { encodeGIF } from './gif.js?v=0.4.2';
+import { detectFrames } from './slicing.js?v=0.4.2';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
   step: 1,
-  importMode: '4files', // '4files' | '2pairs' | '1strip'
+  importMode: '2pairs', // '2pairs' (typický výstup z laborky) | '1strip' | '4files'
   rawFour: [null, null, null, null], // HTMLImageElement or HTMLCanvasElement
   rawPairs: [null, null],
   rawStrip: null,
@@ -515,15 +515,28 @@ $('#input-2pairs').addEventListener('change', fileHandler(async (e) => {
   const files = Array.from(e.target.files)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     .slice(0, 2);
-  if (files.length < 2) {
-    showToast('Vyber prosím 2 soubory (každý se dvěma políčky).', 'warn');
+  if (!files.length) return;
+  const load = async (f) => imageToCanvas(await loadImageFromFile(f), IMPORT_MAX_DIM * 2);
+  if (files.length === 2) {
+    state.rawPairs = [await load(files[0]), await load(files[1])];
+  } else if (!state.rawPairs[0] || state.rawPairs[1]) {
+    // první ze dvou postupně vybíraných skenů
+    state.rawPairs = [await load(files[0]), null];
+    showToast('První sken načten – teď vyber druhý (snímky 3 + 4).', 'info', 4000);
     return;
+  } else {
+    state.rawPairs[1] = await load(files[0]);
   }
-  state.rawPairs[0] = imageToCanvas(await loadImageFromFile(files[0]), IMPORT_MAX_DIM * 2);
-  state.rawPairs[1] = imageToCanvas(await loadImageFromFile(files[1]), IMPORT_MAX_DIM * 2);
   $('#preview-2pairs-wrap').classList.remove('hidden');
   autoDetectSlices('2pairs');
 }));
+
+$('#btn-swap-pairs').addEventListener('click', () => {
+  if (!state.rawPairs[0] || !state.rawPairs[1]) return;
+  state.rawPairs = [state.rawPairs[1], state.rawPairs[0]];
+  drawPairPreviews();
+  showToast('Pořadí skenů prohozeno.', 'info');
+});
 
 ['#slice-pair-ox', '#slice-pair-ot', '#slice-pair-ob', '#slice-pair-gap'].forEach(id => {
   $(id).addEventListener('input', drawPairPreviews);
