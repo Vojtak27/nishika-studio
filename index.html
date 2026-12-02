@@ -16,8 +16,8 @@
   <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Styly jsou předkompilované (npm run build) – žádný Tailwind z CDN za běhu.
        Parametr ?v= mění verze, aby prohlížeč nenačítal starý soubor z cache. -->
-  <link rel="stylesheet" href="assets/css/app.css?v=0.4.0" />
-  <script type="module" src="assets/js/app.js?v=0.4.0"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=0.4.1" />
+  <script type="module" src="assets/js/app.js?v=0.4.1"></script>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-kodak selection:text-black">
 
@@ -145,14 +145,18 @@
             <canvas id="canvas-pair-0" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
             <canvas id="canvas-pair-1" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Okraj vlevo/vpravo</span><span id="val-pair-ox">2%</span></label>
               <input id="slice-pair-ox" type="range" min="0" max="15" step="0.1" value="2" class="w-full">
             </div>
             <div>
-              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Okraj nahoře/dole</span><span id="val-pair-oy">2%</span></label>
-              <input id="slice-pair-oy" type="range" min="0" max="15" step="0.1" value="2" class="w-full">
+              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Horní okraj</span><span id="val-pair-ot">2%</span></label>
+              <input id="slice-pair-ot" type="range" min="0" max="25" step="0.1" value="2" class="w-full">
+            </div>
+            <div>
+              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Dolní okraj</span><span id="val-pair-ob">2%</span></label>
+              <input id="slice-pair-ob" type="range" min="0" max="25" step="0.1" value="2" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Středová mezera</span><span id="val-pair-gap">3%</span></label>
@@ -182,14 +186,18 @@
         </div>
         <div id="preview-1strip-wrap" class="hidden space-y-4">
           <canvas id="canvas-strip" class="w-full rounded-xl border border-zinc-700 canvas-checker"></canvas>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Vnější okraj (X)</span><span id="val-strip-ox">2%</span></label>
               <input id="slice-strip-ox" type="range" min="0" max="12" step="0.1" value="2" class="w-full">
             </div>
             <div>
-              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Horní/dolní okraj (Y)</span><span id="val-strip-oy">3%</span></label>
-              <input id="slice-strip-oy" type="range" min="0" max="15" step="0.1" value="3" class="w-full">
+              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Horní okraj</span><span id="val-strip-ot">3%</span></label>
+              <input id="slice-strip-ot" type="range" min="0" max="25" step="0.1" value="3" class="w-full">
+            </div>
+            <div>
+              <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Dolní okraj</span><span id="val-strip-ob">3%</span></label>
+              <input id="slice-strip-ob" type="range" min="0" max="25" step="0.1" value="3" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Mezera mezi políčky</span><span id="val-strip-gap">2%</span></label>

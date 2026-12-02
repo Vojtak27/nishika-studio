@@ -6,8 +6,8 @@
 // jsou stejně široká a pravidelně rozmístěná, takže stačí najít kombinaci
 // (vnější okraj, mezera), při které do okrajů a mezer padne co nejvíc
 // prázdných sloupců a co nejméně sloupců s kresbou. Stejně se pak hledá
-// horní/dolní okraj podle řádků, zkontrolovaný proti formátu políčka
-// Nishiky N8000 (18 × 24 mm na výšku).
+// horní a dolní okraj podle řádků, zkontrolovaný proti formátu políčka
+// Nishiky N8000 (poměr stran cca 0,82, na výšku).
 //
 // Parametry odpovídají posuvníkům v UI (procenta šířky/výšky skenu).
 // =========================================================================
@@ -74,7 +74,7 @@ const sumRange = (P, a, b) => {
  * @param {HTMLCanvasElement} canvas sken
  * @param {number} n počet políček vedle sebe (4 = pás, 2 = dvojice)
  * @param {{oxMax:number,gapMax:number,oyMax:number}} limits maxima posuvníků v %
- * @returns {{ox:number,gap:number,oy:number,ok:boolean}} hodnoty v %
+ * @returns {{ox:number,gap:number,ot:number,ob:number,ok:boolean}} hodnoty v %
  */
 export function detectFrames(canvas, n, limits) {
   const img = lumaImage(canvas);
@@ -128,30 +128,36 @@ export function detectFrames(canvas, n, limits) {
     for (let x = x0; x < x1; x++) s += img.y[yy * w + x];
     rowMean[yy] = s / Math.max(1, x1 - x0);
   }
-  const isMarginRow = (yy) => rowStd[yy] < colP.T * 1.2 && (base === null || Math.abs(rowMean[yy] - base) < 20);
+  const isMarginRow = (yy) => rowStd[yy] < colP.T * 1.2 && (base === null || Math.abs(rowMean[yy] - base) < 8);
   const maxRows = Math.round((limits.oyMax / 100) * h);
   let top = 0; while (top < maxRows && isMarginRow(top)) top++;
   let bottom = 0; while (bottom < maxRows && isMarginRow(h - 1 - bottom)) bottom++;
-  // posuvník je symetrický → vezmeme větší okraj (+ malá rezerva), ať v políčku nezůstane proužek filmu
-  let oyPx = Math.max(top, bottom);
-
-  // Kontrola podle formátu Nishiky N8000: políčko je půlformát 18 × 24 mm
-  // na výšku (šířka : výška ≈ 0,75). Když okraj nalezený podle barvy dává
-  // nesmyslný poměr (např. tmavá obloha splynula s filmem), dopočítá se
-  // výška políčka ze šířky.
-  const NISHIKA_RATIO = 18 / 24;
-  const ratioOf = (oy) => fw / Math.max(1, h - 2 * oy);
-  const r = ratioOf(oyPx);
-  if (r < NISHIKA_RATIO * 0.9 || r > NISHIKA_RATIO * 1.12) {
-    oyPx = Math.max(0, (h - fw / NISHIKA_RATIO) / 2);
+  // Kontrola podle formátu Nishiky N8000 / Nimsla: obrazové políčko má
+  // na skenech poměr šířka : výška ≈ 0,82 (cca 18 × 22 mm, na výšku).
+  // Když okraje nalezené podle barvy dávají nesmyslný poměr (např. tmavá
+  // obloha splynula s filmem), dopočítá se výška políčka ze šířky.
+  const FRAME_RATIO = 18 / 22;
+  const ratio = fw / Math.max(1, h - top - bottom);
+  if (ratio < FRAME_RATIO * 0.94 || ratio > FRAME_RATIO * 1.06) {
+    const fh = Math.min(h, fw / FRAME_RATIO);
+    // Tmavá obloha okraj vždy jen prodlouží, nikdy nezkrátí → kratšímu
+    // z obou nalezených okrajů věříme, druhý dopočítáme z poměru stran.
+    if (top <= bottom) bottom = Math.max(0, h - fh - top);
+    else top = Math.max(0, h - fh - bottom);
+    if (top + bottom + fh > h + 1) top = bottom = Math.max(0, (h - fh) / 2);
   }
-  const bestY = { oy: oyPx > 0 ? Math.min(limits.oyMax, ((oyPx + 1) / h) * 100) : 0 };
+  const pctY = (px) => (px > 0 ? Math.min(limits.oyMax, ((px + 1) / h) * 100) : 0);
+  const bestY = { ot: pctY(top), ob: pctY(bottom) };
 
   const round = (v) => Math.round(v * 10) / 10;
+  // malá rezerva: měkké okraje mezer by jinak nechaly v políčku tmavý proužek,
+  // který by se ve wigglegramu viditelně třásl (oříznutí pár px obrazu nevadí)
+  const pad = (v, by) => (v > 0 ? v + by : 0);
   return {
-    ox: round(best.ox),
-    gap: round(best.gap),
-    oy: round(bestY.oy),
+    ox: round(pad(best.ox, 0.2)),
+    gap: round(pad(best.gap, 0.4)),
+    ot: round(pad(bestY.ot, 0.3)),
+    ob: round(pad(bestY.ob, 0.3)),
     // „ok“ = našly se opravdu prázdné pásy (jinak necháme posuvníky být)
     ok: best.score > 0.5 && colP.contrast > 2
   };

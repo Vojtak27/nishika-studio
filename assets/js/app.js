@@ -1,11 +1,11 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.4.0';
-import { encodeGIF } from './gif.js?v=0.4.0';
-import { detectFrames } from './slicing.js?v=0.4.0';
+import { autoAlign } from './align.js?v=0.4.1';
+import { encodeGIF } from './gif.js?v=0.4.1';
+import { detectFrames } from './slicing.js?v=0.4.1';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.1';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
@@ -480,10 +480,12 @@ render4FileSlots();
 // Mode B: 2 Pairs
 function drawPairPreviews() {
   const ox = Number($('#slice-pair-ox').value) / 100;
-  const oy = Number($('#slice-pair-oy').value) / 100;
+  const ot = Number($('#slice-pair-ot').value) / 100;
+  const ob = Number($('#slice-pair-ob').value) / 100;
   const gap = Number($('#slice-pair-gap').value) / 100;
   $('#val-pair-ox').textContent = `${$('#slice-pair-ox').value}%`;
-  $('#val-pair-oy').textContent = `${$('#slice-pair-oy').value}%`;
+  $('#val-pair-ot').textContent = `${$('#slice-pair-ot').value}%`;
+  $('#val-pair-ob').textContent = `${$('#slice-pair-ob').value}%`;
   $('#val-pair-gap').textContent = `${$('#slice-pair-gap').value}%`;
 
   [0, 1].forEach(idx => {
@@ -497,8 +499,8 @@ function drawPairPreviews() {
 
     const usableW = img.width * (1 - 2 * ox - gap);
     const fw = usableW / 2;
-    const fh = img.height * (1 - 2 * oy);
-    const y0 = img.height * oy;
+    const fh = img.height * (1 - ot - ob);
+    const y0 = img.height * ot;
 
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = Math.max(3, img.width * 0.005);
@@ -523,20 +525,21 @@ $('#input-2pairs').addEventListener('change', fileHandler(async (e) => {
   autoDetectSlices('2pairs');
 }));
 
-['#slice-pair-ox', '#slice-pair-oy', '#slice-pair-gap'].forEach(id => {
+['#slice-pair-ox', '#slice-pair-ot', '#slice-pair-ob', '#slice-pair-gap'].forEach(id => {
   $(id).addEventListener('input', drawPairPreviews);
 });
 
 $('#btn-apply-2pairs').addEventListener('click', () => {
   if (!state.rawPairs[0] || !state.rawPairs[1]) return;
   const ox = Number($('#slice-pair-ox').value) / 100;
-  const oy = Number($('#slice-pair-oy').value) / 100;
+  const ot = Number($('#slice-pair-ot').value) / 100;
+  const ob = Number($('#slice-pair-ob').value) / 100;
   const gap = Number($('#slice-pair-gap').value) / 100;
   const sliced = [];
   state.rawPairs.forEach(img => {
     const fw = (img.width * (1 - 2 * ox - gap)) / 2;
-    const fh = img.height * (1 - 2 * oy);
-    const y0 = img.height * oy;
+    const fh = img.height * (1 - ot - ob);
+    const y0 = img.height * ot;
     for (let k = 0; k < 2; k++) {
       const x0 = img.width * ox + k * (fw + img.width * gap);
       const c = document.createElement('canvas');
@@ -564,14 +567,15 @@ function autoDetectSlices(mode) {
   const limits = {
     oxMax: Number($(`${prefix}ox`).max),
     gapMax: Number($(`${prefix}gap`).max),
-    oyMax: Number($(`${prefix}oy`).max)
+    oyMax: Number($(`${prefix}ot`).max)
   };
   const results = sources.map(c => detectFrames(c, isStrip ? 4 : 2, limits)).filter(r => r.ok);
   if (results.length) {
     const avg = (k) => results.reduce((a, r) => a + r[k], 0) / results.length;
     setSlider(`${prefix}ox`, avg('ox'));
     setSlider(`${prefix}gap`, avg('gap'));
-    setSlider(`${prefix}oy`, avg('oy'));
+    setSlider(`${prefix}ot`, avg('ot'));
+    setSlider(`${prefix}ob`, avg('ob'));
     showToast('Políčka nalezena automaticky – zkontroluj žluté rámečky.', 'success');
   } else {
     showToast('Políčka se nepodařilo najít automaticky, nastav okraje posuvníky.', 'warn', 4500);
@@ -586,10 +590,12 @@ function drawStripPreview() {
   const img = state.rawStrip;
   if (!img) return;
   const ox = Number($('#slice-strip-ox').value) / 100;
-  const oy = Number($('#slice-strip-oy').value) / 100;
+  const ot = Number($('#slice-strip-ot').value) / 100;
+  const ob = Number($('#slice-strip-ob').value) / 100;
   const gap = Number($('#slice-strip-gap').value) / 100;
   $('#val-strip-ox').textContent = `${$('#slice-strip-ox').value}%`;
-  $('#val-strip-oy').textContent = `${$('#slice-strip-oy').value}%`;
+  $('#val-strip-ot').textContent = `${$('#slice-strip-ot').value}%`;
+  $('#val-strip-ob').textContent = `${$('#slice-strip-ob').value}%`;
   $('#val-strip-gap').textContent = `${$('#slice-strip-gap').value}%`;
 
   const c = $('#canvas-strip');
@@ -599,8 +605,8 @@ function drawStripPreview() {
   ctx.drawImage(img, 0, 0);
 
   const fw = (img.width * (1 - 2 * ox - 3 * gap)) / 4;
-  const fh = img.height * (1 - 2 * oy);
-  const y0 = img.height * oy;
+  const fh = img.height * (1 - ot - ob);
+  const y0 = img.height * ot;
 
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = Math.max(3, img.width * 0.003);
@@ -618,7 +624,7 @@ $('#input-1strip').addEventListener('change', fileHandler(async (e) => {
   autoDetectSlices('1strip');
 }));
 
-['#slice-strip-ox', '#slice-strip-oy', '#slice-strip-gap'].forEach(id => {
+['#slice-strip-ox', '#slice-strip-ot', '#slice-strip-ob', '#slice-strip-gap'].forEach(id => {
   $(id).addEventListener('input', drawStripPreview);
 });
 
@@ -626,11 +632,12 @@ $('#btn-apply-1strip').addEventListener('click', () => {
   const img = state.rawStrip;
   if (!img) return;
   const ox = Number($('#slice-strip-ox').value) / 100;
-  const oy = Number($('#slice-strip-oy').value) / 100;
+  const ot = Number($('#slice-strip-ot').value) / 100;
+  const ob = Number($('#slice-strip-ob').value) / 100;
   const gap = Number($('#slice-strip-gap').value) / 100;
   const fw = (img.width * (1 - 2 * ox - 3 * gap)) / 4;
-  const fh = img.height * (1 - 2 * oy);
-  const y0 = img.height * oy;
+  const fh = img.height * (1 - ot - ob);
+  const y0 = img.height * ot;
   const sliced = [];
   for (let k = 0; k < 4; k++) {
     const x0 = img.width * ox + k * (fw + img.width * gap);
