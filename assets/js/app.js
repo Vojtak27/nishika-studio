@@ -1,11 +1,11 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.4.2';
-import { encodeGIF } from './gif.js?v=0.4.2';
-import { detectFrames } from './slicing.js?v=0.4.2';
+import { autoAlign } from './align.js?v=0.4.3';
+import { encodeGIF } from './gif.js?v=0.4.3';
+import { detectFrames } from './slicing.js?v=0.4.3';
 
-export const APP_VERSION = '0.4.2';
+export const APP_VERSION = '0.4.3';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {

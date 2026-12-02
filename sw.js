@@ -6,7 +6,7 @@
 //  - ostatní soubory (mají v URL ?v=verze): nejdřív cache, jinak síť
 //
 // VERSION mění skript `npm run bump -- x.y.z`.
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const CACHE = `nishika-studio-${VERSION}`;
 
 const SHELL = [
@@ -47,8 +47,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
+    // cache: 'no-cache' = vždy se zeptat serveru (GitHub Pages jinak dovolí
+    // prohlížeči držet starou stránku až 10 minut)
     event.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('index.html', copy));
