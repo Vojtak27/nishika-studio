@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Vlastní styly (temná komora) */
+@layer base {
+  body {
+    background-color: #121214;
+    color: #f4f4f5;
+    font-family: 'Inter', sans-serif;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Custom range sliders for darkroom feel */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: #2e2e36;
+    height: 6px;
+    border-radius: 999px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f59e0b;
+    cursor: pointer;
+    border: 2px solid #121214;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.45);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f59e0b;
+    cursor: pointer;
+    border: 2px solid #121214;
+  }
+  .canvas-checker {
+    background-image: linear-gradient(45deg, #1b1b1f 25%, transparent 25%),
+      linear-gradient(-45deg, #1b1b1f 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1b1b1f 75%),
+      linear-gradient(-45deg, transparent 75%, #1b1b1f 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    background-color: #141417;
+  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+}
+
+/* zakázaný posuvník (snímek 1 nelze otáčet) */
+input[type="range"]:disabled { opacity: .35; }

@@ -1,0 +1,13 @@
+{
+  "name": "nishika-studio",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Editor 3D wigglegramů z fotoaparátu Nishika N8000 (statická webová aplikace)",
+  "scripts": {
+    "build": "tailwindcss -i src/input.css -o assets/css/app.css --minify",
+    "watch": "tailwindcss -i src/input.css -o assets/css/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
