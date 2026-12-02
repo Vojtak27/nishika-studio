@@ -7,16 +7,18 @@ Všechno běží lokálně v prohlížeči a fotky se nikam neodesílají.
 
 ## Co umí
 
-1. **Import:** 4 samostatné fotky, 2 skeny po dvou políčkách, nebo 1 dlouhý pás se 4 políčky (s posuvníky pro okraje a mezery).
+1. **Import:** 4 samostatné fotky, 2 skeny po dvou políčkách, nebo 1 dlouhý pás se 4 políčky. Políčka na skenu se najdou **automaticky** (prázdné mezery mezi políčky + kontrola formátu N8000 18 × 24 mm), posuvníky slouží k doladění.
 2. **Zarovnání:**
    - automatické: hrubé hledání na zmenšeném obrazu a zpřesnění v plném rozlišení, odolné vůči rozdílné expozici,
    - ruční: tažení myší nebo prstem, posun o 1 px šipkami (Shift = 10 px), jemné pootočení,
-   - „rychlé ťuknutí“ na stejný bod na snímcích 1 → 4.
+   - „rychlé ťuknutí“ na stejný bod na snímcích 1 → 4, případně na **2 body** – pak se dorovná i pootočení skenů.
 3. **Úpravy:** jas, kontrast, sytost, teplota, vinětace, filmové zrno, sjednocení expozice, bezpečný ořez a poměr stran (4:5, 1:1, 9:16).
 4. **3D náhled a export:**
    - **GIF:** společná paleta pro všechny snímky (median cut) a stabilní dithering, takže barvy mezi snímky neblikají,
    - **video** MP4/WebM, alespoň 4 s (Reels, Stories, TikTok),
-   - **interaktivní 3D karta (.html):** jeden soubor, který se ovládá nakláněním telefonu nebo tažením prstu.
+   - **interaktivní 3D karta (.html):** jeden soubor, který se ovládá nakláněním telefonu nebo tažením prstu,
+   - na mobilu tlačítko **Sdílet** (systémové sdílení do zpráv, Instagramu…), jinde se soubor rovnou stáhne.
+5. **Instalace na plochu (PWA):** tlačítko „Instalovat“ (Android/Chrome/Edge), na iPhonu Sdílet → Přidat na plochu. Po instalaci funguje i offline.
 
 ## Struktura
 
@@ -26,6 +28,12 @@ assets/css/app.css    zkompilované styly (generuje se, needitovat ručně)
 assets/js/app.js      UI a logika aplikace
 assets/js/align.js    automatické zarovnání (template matching)
 assets/js/gif.js      GIF enkodér (paleta, dithering, LZW)
+assets/js/slicing.js  automatické nalezení políček na skenu
+assets/fonts/         písmo Inter (lokálně, kvůli offline režimu)
+assets/icons/         ikony aplikace
+sw.js                 service worker (offline, HTML vždy nejdřív ze sítě)
+manifest.webmanifest  údaje pro instalaci na plochu
+scripts/              pomocné skripty (změna verze)
 src/input.css         zdroj stylů (Tailwind + vlastní CSS)
 tailwind.config.js    konfigurace Tailwindu (barvy „temné komory“)
 ```
@@ -51,11 +59,13 @@ python3 -m http.server 8000
 
 GitHub Pages nasazuje větev `main` automaticky po každém pushi, obvykle do 1–2 minut.
 
-Při vydání nové verze zvyš číslo na těchto místech:
+Při vydání nové verze stačí jeden příkaz, který přepíše číslo na všech místech
+(`package.json`, `index.html`, `sw.js`, `app.js`):
 
-- `APP_VERSION` v `assets/js/app.js`,
-- `?v=…` u CSS a JS v `index.html` a u importů na začátku `app.js`,
-- `version` v `package.json`.
+```bash
+npm run bump -- 0.5.0
+npm run build
+```
 
 Parametr `?v=` donutí prohlížeč stáhnout nové soubory. Aktuální verze je vidět v patičce aplikace.
 Když web pořád ukazuje starou verzi, dej **Ctrl+F5** (Mac: **Cmd+Shift+R**). Na mobilu zavři a znovu otevři kartu.

@@ -1,10 +1,11 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.3.0';
-import { encodeGIF } from './gif.js?v=0.3.0';
+import { autoAlign } from './align.js?v=0.4.0';
+import { encodeGIF } from './gif.js?v=0.4.0';
+import { detectFrames } from './slicing.js?v=0.4.0';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
@@ -19,7 +20,8 @@ const state = {
   selectedFrame: 1,
   alignMode: 'auto', // 'auto' | 'manual'
   onionSkin: true,
-  quickAnchor: { active: false, step: 0, points: [null, null, null, null] },
+  // ťukání kotevních bodů: pass 0 = bod A, pass 1 = bod B (jen u varianty se 2 body)
+  quickAnchor: { active: false, twoPoint: false, pass: 0, step: 0, points: [[], []] },
   edits: {
     brightness: 0,
     contrast: 0,
@@ -54,7 +56,7 @@ const $$ = (sel) => document.querySelectorAll(sel);
 // =========================================================================
 // TOAST NOTIFICATIONS (No alert/confirm)
 // =========================================================================
-function showToast(msg, type = 'info') {
+function showToast(msg, type = 'info', duration = 3200) {
   const container = $('#toast-container');
   const el = document.createElement('div');
   const colors = {
@@ -72,7 +74,7 @@ function showToast(msg, type = 'info') {
   setTimeout(() => {
     el.classList.add('opacity-0', 'translate-x-4');
     setTimeout(() => el.remove(), 300);
-  }, 3200);
+  }, duration);
 }
 
 // =========================================================================
@@ -518,7 +520,7 @@ $('#input-2pairs').addEventListener('change', fileHandler(async (e) => {
   state.rawPairs[0] = imageToCanvas(await loadImageFromFile(files[0]), IMPORT_MAX_DIM * 2);
   state.rawPairs[1] = imageToCanvas(await loadImageFromFile(files[1]), IMPORT_MAX_DIM * 2);
   $('#preview-2pairs-wrap').classList.remove('hidden');
-  drawPairPreviews();
+  autoDetectSlices('2pairs');
 }));
 
 ['#slice-pair-ox', '#slice-pair-oy', '#slice-pair-gap'].forEach(id => {
@@ -548,6 +550,36 @@ $('#btn-apply-2pairs').addEventListener('click', () => {
   showToast('2 dvojice úspěšně rozřezány na 4 snímky!', 'success');
   goToStep(2);
 });
+
+// Automatické nalezení políček – nastaví posuvníky, uživatel jen zkontroluje
+function setSlider(id, value) {
+  const el = $(id);
+  el.value = Math.min(Number(el.max), Math.max(Number(el.min), value));
+}
+function autoDetectSlices(mode) {
+  const isStrip = mode === '1strip';
+  const sources = isStrip ? [state.rawStrip] : state.rawPairs;
+  if (!sources.every(Boolean)) return;
+  const prefix = isStrip ? '#slice-strip-' : '#slice-pair-';
+  const limits = {
+    oxMax: Number($(`${prefix}ox`).max),
+    gapMax: Number($(`${prefix}gap`).max),
+    oyMax: Number($(`${prefix}oy`).max)
+  };
+  const results = sources.map(c => detectFrames(c, isStrip ? 4 : 2, limits)).filter(r => r.ok);
+  if (results.length) {
+    const avg = (k) => results.reduce((a, r) => a + r[k], 0) / results.length;
+    setSlider(`${prefix}ox`, avg('ox'));
+    setSlider(`${prefix}gap`, avg('gap'));
+    setSlider(`${prefix}oy`, avg('oy'));
+    showToast('Políčka nalezena automaticky – zkontroluj žluté rámečky.', 'success');
+  } else {
+    showToast('Políčka se nepodařilo najít automaticky, nastav okraje posuvníky.', 'warn', 4500);
+  }
+  if (isStrip) drawStripPreview(); else drawPairPreviews();
+}
+$('#btn-detect-2pairs').addEventListener('click', () => autoDetectSlices('2pairs'));
+$('#btn-detect-1strip').addEventListener('click', () => autoDetectSlices('1strip'));
 
 // Mode C: 1 Long Strip
 function drawStripPreview() {
@@ -583,7 +615,7 @@ $('#input-1strip').addEventListener('change', fileHandler(async (e) => {
   if (!f) return;
   state.rawStrip = imageToCanvas(await loadImageFromFile(f), IMPORT_MAX_DIM * 4);
   $('#preview-1strip-wrap').classList.remove('hidden');
-  drawStripPreview();
+  autoDetectSlices('1strip');
 }));
 
 ['#slice-strip-ox', '#slice-strip-oy', '#slice-strip-gap'].forEach(id => {
@@ -696,23 +728,33 @@ function renderAlignCanvas() {
   }
 
   // Draw Anchor Crosshair if set
-  const anchorPt = state.quickAnchor.active
-    ? state.quickAnchor.points[state.selectedFrame]
-    : f0.anchor;
-
-  if (anchorPt) {
-    const u = Math.max(1, canvas.width / 480); // velikost kříže nezávislá na rozlišení
+  const u = Math.max(1, canvas.width / 480); // velikost kříže nezávislá na rozlišení
+  const drawCross = (pt, color, label) => {
+    if (!pt) return;
     ctx.save();
-    ctx.strokeStyle = '#ef4444';
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = 2 * u;
     ctx.beginPath();
-    ctx.arc(anchorPt.x, anchorPt.y, 14 * u, 0, Math.PI * 2);
-    ctx.moveTo(anchorPt.x - 22 * u, anchorPt.y);
-    ctx.lineTo(anchorPt.x + 22 * u, anchorPt.y);
-    ctx.moveTo(anchorPt.x, anchorPt.y - 22 * u);
-    ctx.lineTo(anchorPt.x, anchorPt.y + 22 * u);
+    ctx.arc(pt.x, pt.y, 14 * u, 0, Math.PI * 2);
+    ctx.moveTo(pt.x - 22 * u, pt.y);
+    ctx.lineTo(pt.x + 22 * u, pt.y);
+    ctx.moveTo(pt.x, pt.y - 22 * u);
+    ctx.lineTo(pt.x, pt.y + 22 * u);
     ctx.stroke();
+    if (label) {
+      ctx.font = `bold ${13 * u}px Inter, sans-serif`;
+      ctx.fillText(label, pt.x + 17 * u, pt.y - 17 * u);
+    }
     ctx.restore();
+  };
+  const qa = state.quickAnchor;
+  if (qa.active) {
+    // bod A tohoto snímku (šedě při ťukání bodu B), na snímcích 2–4 i bod ze snímku 1 jako nápověda
+    if (qa.pass === 1) drawCross(qa.points[0][state.selectedFrame], 'rgba(161,161,170,0.9)', 'A');
+    drawCross(qa.points[qa.pass][state.selectedFrame], '#ef4444', qa.twoPoint ? (qa.pass ? 'B' : 'A') : '');
+  } else {
+    drawCross(f0.anchor, '#ef4444', '');
   }
 
   // Update UI labels
@@ -720,8 +762,10 @@ function renderAlignCanvas() {
   $('#slider-rot').value = cur.rot;
   $('#slider-rot').disabled = state.selectedFrame === 0;
   $('#val-rot').textContent = `${cur.rot.toFixed(1)}°`;
-  $('#align-status-badge').textContent = state.quickAnchor.active
-    ? `Ťukni na kotevní bod na snímku ${state.selectedFrame + 1} ze 4`
+  $('#align-status-badge').textContent = qa.active
+    ? (qa.twoPoint
+      ? `Bod ${qa.pass ? 'B' : 'A'}: ťukni na snímku ${state.selectedFrame + 1} ze 4`
+      : `Ťukni na kotevní bod na snímku ${state.selectedFrame + 1} ze 4`)
     : (state.selectedFrame === 0 ? 'Referenční snímek 1 (kotevní)' : `Upravuješ snímek ${state.selectedFrame + 1} (vůči snímku 1)`);
 
   $$('.frame-select-btn').forEach(btn => {
@@ -792,6 +836,12 @@ $$('.nudge-btn').forEach(btn => {
 document.addEventListener('keydown', (e) => {
   if (state.step !== 2 || state.frames.length < 4) return;
   if (e.target.closest('input, textarea, select')) return;
+  if (e.key === 'Escape' && state.quickAnchor.active) {
+    state.quickAnchor.active = false;
+    renderAlignCanvas();
+    showToast('Ťukání kotevních bodů zrušeno.', 'info');
+    return;
+  }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key]) {
     e.preventDefault();
@@ -818,12 +868,50 @@ $('#btn-reset-frame').addEventListener('click', () => {
 });
 
 // Quick Anchor Tap Mode (1 -> 2 -> 3 -> 4)
-$('#btn-quick-anchor').addEventListener('click', () => {
-  state.quickAnchor = { active: true, step: 0, points: [null, null, null, null] };
+function startQuickAnchor(twoPoint) {
+  state.quickAnchor = { active: true, twoPoint, pass: 0, step: 0, points: [[], []] };
   state.selectedFrame = 0;
-  showToast('Ťukni na stejný bod (např. oko) postupně na snímcích 1, 2, 3 a 4.', 'info');
+  showToast(twoPoint
+    ? 'Bod A: ťukni na stejné místo postupně na snímcích 1 → 4. Pak totéž pro bod B.'
+    : 'Ťukni na stejný bod (např. oko) postupně na snímcích 1, 2, 3 a 4.', 'info', 5000);
   renderAlignCanvas();
-});
+}
+$('#btn-quick-anchor').addEventListener('click', () => startQuickAnchor(false));
+$('#btn-quick-anchor-2').addEventListener('click', () => startQuickAnchor(true));
+
+// Dopočítá posun (a u 2 bodů i rotaci) všech snímků z naťukaných bodů.
+// Snímek se kreslí jako: c + d + R(rot)·(p − c); hledáme d (a rot) tak,
+// aby bod A snímku i padl na bod A snímku 1 (a směr A→B se shodoval).
+function applyQuickAnchor() {
+  const { twoPoint, points } = state.quickAnchor;
+  const [A, B] = points;
+  let usedTwo = twoPoint;
+  if (twoPoint && Math.hypot(B[0].x - A[0].x, B[0].y - A[0].y) < state.frames[0].canvas.width * 0.05) {
+    usedTwo = false;
+    showToast('Body A a B jsou moc blízko u sebe – rotaci nepočítám, srovnávám jen posun.', 'warn', 4500);
+  }
+  state.frames[0].anchor = A[0];
+  state.frames[0].dx = 0;
+  state.frames[0].dy = 0;
+  for (let i = 1; i < 4; i++) {
+    const f = state.frames[i];
+    if (usedTwo) {
+      const a0 = Math.atan2(B[0].y - A[0].y, B[0].x - A[0].x);
+      const ai = Math.atan2(B[i].y - A[i].y, B[i].x - A[i].x);
+      let deg = ((a0 - ai) * 180) / Math.PI;
+      deg = ((deg + 540) % 360) - 180; // do rozsahu −180…180
+      f.rot = Math.round(Math.max(-10, Math.min(10, deg)) * 10) / 10;
+    }
+    const cx = f.canvas.width / 2, cy = f.canvas.height / 2;
+    const a = (f.rot * Math.PI) / 180;
+    const p = A[i];
+    const rx = cx + Math.cos(a) * (p.x - cx) - Math.sin(a) * (p.y - cy);
+    const ry = cy + Math.sin(a) * (p.x - cx) + Math.cos(a) * (p.y - cy);
+    f.dx = Math.round(A[0].x - rx);
+    f.dy = Math.round(A[0].y - ry);
+  }
+  return usedTwo;
+}
 
 // Canvas Pointer Drag & Anchor Tap
 let dragInfo = null;
@@ -841,36 +929,25 @@ alignCanvas.addEventListener('pointerdown', (e) => {
   if (state.frames.length < 4) return;
   const pt = getCanvasCoords(alignCanvas, e.clientX, e.clientY);
 
-  if (state.quickAnchor.active) {
-    const idx = state.quickAnchor.step;
-    state.quickAnchor.points[idx] = pt;
-    if (idx === 0) {
-      state.frames[0].anchor = pt;
-      state.frames[0].dx = 0;
-      state.frames[0].dy = 0;
+  const qa = state.quickAnchor;
+  if (qa.active) {
+    qa.points[qa.pass][qa.step] = pt;
+    if (qa.step < 3) {
+      qa.step++;
+    } else if (qa.twoPoint && qa.pass === 0) {
+      qa.pass = 1;
+      qa.step = 0;
+      showToast('Teď bod B – jiné místo ve stejné vzdálenosti, opět na snímcích 1 → 4.', 'info', 4500);
     } else {
-      // posun d tak, aby bod pt (po otočení snímku kolem středu) padl na ref:
-      // ref = c + R·(pt − c) + d
-      const ref = state.quickAnchor.points[0];
-      const f = state.frames[idx];
-      const cx = f.canvas.width / 2, cy = f.canvas.height / 2;
-      const a = (f.rot * Math.PI) / 180;
-      const rx = cx + Math.cos(a) * (pt.x - cx) - Math.sin(a) * (pt.y - cy);
-      const ry = cy + Math.sin(a) * (pt.x - cx) + Math.cos(a) * (pt.y - cy);
-      f.dx = Math.round(ref.x - rx);
-      f.dy = Math.round(ref.y - ry);
-    }
-
-    if (idx < 3) {
-      state.quickAnchor.step++;
-      state.selectedFrame = state.quickAnchor.step;
-      renderAlignCanvas();
-    } else {
-      state.quickAnchor.active = false;
+      qa.active = false;
+      const withRotation = applyQuickAnchor();
       state.selectedFrame = 1;
       renderAlignCanvas();
-      showToast('Všechny 4 snímky zarovnány na kotevní bod!', 'success');
+      showToast(withRotation ? 'Snímky srovnány podle 2 bodů (posun + rotace).' : 'Všechny 4 snímky zarovnány na kotevní bod!', 'success');
+      return;
     }
+    state.selectedFrame = qa.step;
+    renderAlignCanvas();
     return;
   }
 
@@ -1343,6 +1420,43 @@ async function runExport(fn) {
   }
 }
 
+// Hotový soubor: na zařízeních se sdílením (mobil) nabídne Sdílet / Uložit,
+// jinde se rovnou stáhne. Sdílení musí spustit až klepnutí uživatele –
+// po delším generování by prohlížeč share okno zablokoval.
+let lastExport = null;
+function canShareFile(file) {
+  try {
+    return !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  } catch {
+    return false;
+  }
+}
+function deliverExport(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (!canShareFile(file)) {
+    downloadBlob(blob, filename);
+    return;
+  }
+  lastExport = { blob, filename, file };
+  $('#export-ready-name').textContent = `${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB)`;
+  $('#export-ready').classList.remove('hidden');
+}
+$('#btn-share-export').addEventListener('click', async () => {
+  if (!lastExport) return;
+  try {
+    await navigator.share({ files: [lastExport.file], title: 'Nishika N8000 – 3D' });
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      showToast('Sdílení se nepovedlo, soubor ukládám.', 'warn');
+      downloadBlob(lastExport.blob, lastExport.filename);
+    }
+  }
+});
+$('#btn-save-export').addEventListener('click', () => {
+  if (lastExport) downloadBlob(lastExport.blob, lastExport.filename);
+});
+$('#btn-export-ready-close').addEventListener('click', () => $('#export-ready').classList.add('hidden'));
+
 const wiggleSequence = () => (state.preview.loopType === 'bounce' ? [0, 1, 2, 3, 2, 1] : [0, 1, 2, 3]);
 
 // --- Export 1: GIF (vlastní enkodér, viz gif.js) ---
@@ -1373,8 +1487,8 @@ async function exportGIF() {
     setExportProgress(true, `Komprimuji snímek ${Math.round(p * seq.length)} / ${seq.length}...`, 15 + p * 80);
     await new Promise(r => setTimeout(r, 0));
   });
-  downloadBlob(blob, `nishika-3d-${Date.now()}.gif`);
-  showToast(`3D GIF stažen (${(blob.size / 1024 / 1024).toFixed(1)} MB).`, 'success');
+  deliverExport(blob, `nishika-3d-${Date.now()}.gif`);
+  showToast(`3D GIF je hotový (${(blob.size / 1024 / 1024).toFixed(1)} MB).`, 'success');
 }
 
 $('#btn-export-gif').addEventListener('click', () => runExport(exportGIF));
@@ -1430,8 +1544,8 @@ async function exportVideo() {
   stream.getTracks().forEach(t => t.stop());
 
   const blob = new Blob(chunks, { type: mimeType.split(';')[0] });
-  downloadBlob(blob, `nishika-3d-${Date.now()}.${ext}`);
-  showToast(`Video (.${ext}) staženo.`, 'success');
+  deliverExport(blob, `nishika-3d-${Date.now()}.${ext}`);
+  showToast(`Video (.${ext}) je hotové.`, 'success');
 }
 
 $('#btn-export-video').addEventListener('click', () => runExport(exportVideo));
@@ -1546,11 +1660,51 @@ function exportInteractiveHTML() {
 </html>`;
 
   const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-  downloadBlob(blob, `nishika-3d-karta-${Date.now()}.html`);
-  showToast('Interaktivní 3D karta (.html) stažena.', 'success');
+  deliverExport(blob, `nishika-3d-karta-${Date.now()}.html`);
+  showToast('Interaktivní 3D karta (.html) je hotová.', 'success');
 }
 
 $('#btn-export-html').addEventListener('click', () => runExport(async () => exportInteractiveHTML()));
 
 // Verze v patičce – hned je vidět, jestli prohlížeč nenačetl starou verzi z cache
 $('#app-version').textContent = `v${APP_VERSION}`;
+
+// =========================================================================
+// INSTALACE NA PLOCHU (PWA) A OFFLINE REŽIM
+// =========================================================================
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker se nezaregistroval:', err));
+}
+
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+const installButtons = [$('#btn-install'), $('#btn-install-desktop')];
+const showInstallButtons = (show) => installButtons.forEach(b => b.classList.toggle('hidden', !show));
+
+// Chrome / Edge / Android: vlastní tlačítko místo systémové lišty
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  showInstallButtons(true);
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  showInstallButtons(false);
+  showToast('Aplikace nainstalována – najdeš ji na ploše.', 'success');
+});
+// iPhone/iPad neumí výzvu k instalaci – zobrazí se návod
+if (isIOS && !isStandalone) showInstallButtons(true);
+
+installButtons.forEach(b => b.addEventListener('click', async () => {
+  if (installPrompt) {
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') showInstallButtons(false);
+    installPrompt = null;
+  } else if (isIOS) {
+    showToast('V Safari klepni na tlačítko Sdílet (čtverec se šipkou) a zvol „Přidat na plochu“.', 'info', 7000);
+  }
+}));
+

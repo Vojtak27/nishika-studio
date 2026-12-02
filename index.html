@@ -7,13 +7,17 @@
   <meta name="theme-color" content="#121214" />
   <title>Nishika N8000 Studio – 3D Wigglegram &amp; Gyro Editor</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23f59e0b'/%3E%3Crect x='3' y='7' width='18' height='10' rx='2' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3Ccircle cx='7' cy='12' r='1.3'/%3E%3Ccircle cx='10.3' cy='12' r='1.3'/%3E%3Ccircle cx='13.7' cy='12' r='1.3'/%3E%3Ccircle cx='17' cy='12' r='1.3'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Nishika 3D" />
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Styly jsou předkompilované (npm run build) – žádný Tailwind z CDN za běhu.
        Parametr ?v= mění verze, aby prohlížeč nenačítal starý soubor z cache. -->
-  <link rel="stylesheet" href="assets/css/app.css?v=0.3.0" />
-  <script type="module" src="assets/js/app.js?v=0.3.0"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=0.4.0" />
+  <script type="module" src="assets/js/app.js?v=0.4.0"></script>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-kodak selection:text-black">
 
@@ -41,9 +45,14 @@
             <p class="text-[11px] text-zinc-400">3D Wigglegram &amp; Gyroskop Editor</p>
           </div>
         </div>
+        <div class="flex items-center gap-2 sm:hidden">
+        <button id="btn-install" class="hidden px-3 py-1.5 rounded-lg bg-panelLight text-zinc-200 border border-zinc-700 text-xs font-semibold active:scale-95 transition">
+          ⤓ Instalovat
+        </button>
         <button id="btn-header-demo" class="sm:hidden px-3 py-1.5 rounded-lg bg-kodak/15 text-kodak border border-kodak/40 text-xs font-semibold active:scale-95 transition">
           Demo fotky
         </button>
+        </div>
       </div>
 
       <!-- 4-Step Navigation -->
@@ -63,6 +72,9 @@
         <button data-step="4" class="step-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-panel text-zinc-400 hover:text-white border border-zinc-800">
           <span class="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold">4</span>
           3D &amp; Export
+        </button>
+        <button id="btn-install-desktop" class="hidden sm:flex items-center gap-1 ml-1 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-panelLight text-zinc-200 border border-zinc-700 hover:text-white transition" title="Nainstalovat jako aplikaci">
+          ⤓ Instalovat
         </button>
       </nav>
     </div>
@@ -121,7 +133,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="font-semibold text-white text-sm sm:text-base">Nahraj 2 skeny (každý obsahuje 2 políčka vedle sebe)</h3>
-            <p class="text-xs text-zinc-400">Aplikace rozdělí každý snímek na levou a pravou polovinu. Okraje a středovou mezeru můžeš doladit.</p>
+            <p class="text-xs text-zinc-400">Aplikace sama najde obě políčka na každém skenu. Okraje a středovou mezeru můžeš doladit posuvníky.</p>
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat 2 skeny
@@ -136,20 +148,23 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Okraj vlevo/vpravo</span><span id="val-pair-ox">2%</span></label>
-              <input id="slice-pair-ox" type="range" min="0" max="15" step="0.5" value="2" class="w-full">
+              <input id="slice-pair-ox" type="range" min="0" max="15" step="0.1" value="2" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Okraj nahoře/dole</span><span id="val-pair-oy">2%</span></label>
-              <input id="slice-pair-oy" type="range" min="0" max="15" step="0.5" value="2" class="w-full">
+              <input id="slice-pair-oy" type="range" min="0" max="15" step="0.1" value="2" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Středová mezera</span><span id="val-pair-gap">3%</span></label>
-              <input id="slice-pair-gap" type="range" min="0" max="15" step="0.5" value="3" class="w-full">
+              <input id="slice-pair-gap" type="range" min="0" max="15" step="0.1" value="3" class="w-full">
             </div>
           </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+          <button id="btn-detect-2pairs" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm transition">🔍 Najít políčka automaticky</button>
           <button id="btn-apply-2pairs" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-kodak hover:bg-kodakHover text-black font-semibold text-sm transition">
             Rozřezat na 4 snímky a pokračovat
           </button>
+          </div>
         </div>
       </div>
 
@@ -158,7 +173,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 class="font-semibold text-white text-sm sm:text-base">Nahraj 1 dlouhý naskenovaný pás (4 políčka vedle sebe)</h3>
-            <p class="text-xs text-zinc-400">Žluté rámečky ukazují přesný řez jednotlivých políček 1–4. Dolaď je posuvníky.</p>
+            <p class="text-xs text-zinc-400">Políčka se najdou automaticky – žluté rámečky ukazují řez 1–4. Případně dolaď posuvníky.</p>
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat naskenovaný pás
@@ -170,20 +185,23 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-darkroom/70 p-4 rounded-xl border border-zinc-800">
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Vnější okraj (X)</span><span id="val-strip-ox">2%</span></label>
-              <input id="slice-strip-ox" type="range" min="0" max="12" step="0.5" value="2" class="w-full">
+              <input id="slice-strip-ox" type="range" min="0" max="12" step="0.1" value="2" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Horní/dolní okraj (Y)</span><span id="val-strip-oy">3%</span></label>
-              <input id="slice-strip-oy" type="range" min="0" max="15" step="0.5" value="3" class="w-full">
+              <input id="slice-strip-oy" type="range" min="0" max="15" step="0.1" value="3" class="w-full">
             </div>
             <div>
               <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Mezera mezi políčky</span><span id="val-strip-gap">2%</span></label>
-              <input id="slice-strip-gap" type="range" min="0" max="10" step="0.5" value="2" class="w-full">
+              <input id="slice-strip-gap" type="range" min="0" max="10" step="0.1" value="2" class="w-full">
             </div>
           </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+          <button id="btn-detect-1strip" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm transition">🔍 Najít políčka automaticky</button>
           <button id="btn-apply-1strip" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-kodak hover:bg-kodakHover text-black font-semibold text-sm transition">
             Rozřezat pás na 4 snímky a pokračovat
           </button>
+          </div>
         </div>
       </div>
 
@@ -248,14 +266,17 @@
             <div id="panel-align-manual" class="hidden space-y-4 pt-1">
               <!-- Quick Anchor Tap -->
               <div class="bg-darkroom/80 border border-zinc-800 rounded-xl p-3 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-white">Rychlé ťuknutí kotevního bodu</span>
-                  <button id="btn-quick-anchor" class="px-3 py-1.5 rounded-lg bg-anchor/20 text-anchor border border-anchor/40 text-xs font-semibold hover:bg-anchor hover:text-white transition">
-                    Spustit (1 → 4)
+                <span class="text-xs font-semibold text-white block">Rychlé ťuknutí kotevních bodů</span>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btn-quick-anchor" class="px-3 py-2 rounded-lg bg-anchor/20 text-anchor border border-anchor/40 text-xs font-semibold hover:bg-anchor hover:text-white transition">
+                    1 bod · posun
+                  </button>
+                  <button id="btn-quick-anchor-2" class="px-3 py-2 rounded-lg bg-anchor/20 text-anchor border border-anchor/40 text-xs font-semibold hover:bg-anchor hover:text-white transition">
+                    2 body · posun + rotace
                   </button>
                 </div>
-                <p id="quick-anchor-hint" class="text-[11px] text-zinc-400">
-                  Klikni postupně na stejný bod (např. oko nebo špičku nosu) na snímcích 1, 2, 3 a 4. Aplikace je přesně srovná na tento bod.
+                <p id="quick-anchor-hint" class="text-[11px] text-zinc-400 leading-relaxed">
+                  Ťukni postupně na stejný bod (např. oko) na snímcích 1 → 4. U varianty se 2 body pak ještě na druhý bod ve <b class="text-zinc-300">stejné vzdálenosti</b> od fotoaparátu (např. druhé oko). Srovná se tím i pootočení skenů.
                 </p>
               </div>
 
@@ -271,7 +292,7 @@
               <!-- 1px D-Pad + Rotation -->
               <div class="bg-darkroom/80 border border-zinc-800 rounded-xl p-3 space-y-3">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-zinc-300">Jemný posun (1 px) nebo táhni fotku<span class="hidden lg:inline text-zinc-500 font-normal"> · klávesy ← ↑ → ↓, Shift = 10 px</span></span>
+                  <span class="text-xs font-semibold text-zinc-300">Jemný posun (1 px) nebo táhni fotku<span class="hidden lg:block text-zinc-500 font-normal mt-0.5">klávesy ← ↑ → ↓ (Shift = 10 px), Esc zruší ťukání</span></span>
                   <button id="btn-reset-frame" class="text-xs text-zinc-400 hover:text-kodak underline">Resetovat snímek</button>
                 </div>
                 <div class="grid grid-cols-3 gap-2 max-w-[180px] mx-auto">
@@ -287,7 +308,7 @@
                 </div>
                 <div>
                   <label class="flex justify-between text-xs text-zinc-300 mb-1.5"><span>Jemné pootočení</span><span id="val-rot">0.0°</span></label>
-                  <input id="slider-rot" type="range" min="-5" max="5" step="0.1" value="0" class="w-full">
+                  <input id="slider-rot" type="range" min="-10" max="10" step="0.1" value="0" class="w-full">
                 </div>
               </div>
             </div>
@@ -468,6 +489,19 @@
             <div>
               <h3 class="font-semibold text-white text-base">Exportovat 3D výsledek</h3>
               <p class="text-xs text-zinc-400 mt-1">Všechny soubory se vytvářejí 100% lokálně v prohlížeči. Fotky se nikam neodesílají.</p>
+            </div>
+
+            <!-- Hotový export: sdílení / uložení (mobil) -->
+            <div id="export-ready" class="hidden bg-emerald-950/60 border border-emerald-700/50 rounded-xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="text-emerald-100 font-semibold">Hotovo: <span id="export-ready-name" class="font-mono font-normal"></span></span>
+                <button id="btn-export-ready-close" class="text-emerald-300/70 hover:text-white px-1" aria-label="Zavřít">✕</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-share-export" class="py-2.5 rounded-xl bg-kodak hover:bg-kodakHover text-black font-semibold text-sm active:scale-95 transition">📤 Sdílet</button>
+                <button id="btn-save-export" class="py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm active:scale-95 transition">⤓ Uložit</button>
+              </div>
+              <p class="text-[11px] text-emerald-200/70">Tip: Instagram a TikTok berou animaci jen jako video, GIF pošli spíš do zpráv.</p>
             </div>
 
             <!-- Progress Bar -->
