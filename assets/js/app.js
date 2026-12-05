@@ -1,17 +1,20 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.5.4';
-import { encodeGIF } from './gif.js?v=0.5.4';
-import { detectFrames } from './slicing.js?v=0.5.4';
-import { detectFilmType, computeNegativeParams, convertNegative } from './negative.js?v=0.5.4';
-import { isTiff, tiffToCanvas } from './tiff.js?v=0.5.4';
+import { autoAlign } from './align.js?v=0.6.0';
+import { encodeGIF } from './gif.js?v=0.6.0';
+import { detectFrames } from './slicing.js?v=0.6.0';
+import { detectFilmType, computeNegativeParams, convertNegative } from './negative.js?v=0.6.0';
+import { isTiff, tiffToCanvas } from './tiff.js?v=0.6.0';
+import * as store from './store.js?v=0.6.0';
 
-export const APP_VERSION = '0.5.4';
+export const APP_VERSION = '0.6.0';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
-  step: 1,
+  step: 0, // 0 = galerie, 1–4 = kroky editoru
+  editing: null, // { projectId, photoId|null, createdAt?, saved } – fotka, na které se pracuje
+  galleryProjectId: null, // otevřený projekt v galerii (null = seznam projektů)
   filmType: 'positive', // 'positive' | 'color' (barevný negativ) | 'bw' (ČB negativ)
   filmTypeManual: false, // uživatel typ zvolil ručně → nepřepisovat automatikou
   importMode: '2pairs', // '2pairs' (typický výstup z laborky) | '1strip' | '4files'
@@ -85,6 +88,17 @@ function showToast(msg, type = 'info', duration = 3200) {
 // NAVIGATION & STEP MANAGEMENT
 // =========================================================================
 function goToStep(stepNum) {
+  if (stepNum === 0) {
+    state.step = 0;
+    $$('.step-panel').forEach(p => p.classList.add('hidden'));
+    $('#step-0').classList.remove('hidden');
+    updateStepNav(0);
+    updateEditingBanner();
+    renderGallery();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  stopGalleryAnimation();
   if (stepNum > 1 && state.frames.length < 4) {
     showToast('Nejdříve nahraj 4 fotky nebo spusť Demo režim.', 'warn');
     return;
@@ -92,7 +106,23 @@ function goToStep(stepNum) {
   state.step = stepNum;
   $$('.step-panel').forEach(p => p.classList.add('hidden'));
   $(`#step-${stepNum}`).classList.remove('hidden');
+  if (state.editing && stepNum < 4) state.editing.saved = false;
+  updateStepNav(stepNum);
+  updateEditingBanner();
 
+  if (stepNum === 2) {
+    renderAlignCanvas();
+  } else if (stepNum === 3) {
+    renderEditPreview(0);
+  } else if (stepNum === 4) {
+    buildProcessedFrames();
+    render3DStage();
+    updateSaveCard();
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateStepNav(stepNum) {
   $$('.step-btn').forEach(btn => {
     const s = Number(btn.dataset.step);
     const badge = btn.querySelector('span');
@@ -104,16 +134,6 @@ function goToStep(stepNum) {
       badge.className = 'w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold';
     }
   });
-
-  if (stepNum === 2) {
-    renderAlignCanvas();
-  } else if (stepNum === 3) {
-    renderEditPreview(0);
-  } else if (stepNum === 4) {
-    buildProcessedFrames();
-    render3DStage();
-  }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 $$('.step-btn').forEach(b => b.addEventListener('click', () => goToStep(Number(b.dataset.step))));
@@ -1467,6 +1487,7 @@ $('#btn-close-fullscreen').addEventListener('click', () => {
 // EXPORTS: 1) PURE JS GIF89a ENCODER, 2) VIDEO, 3) STANDALONE 3D HTML CARD
 // =========================================================================
 function setExportProgress(show, label = '', pct = 0) {
+  if (exportDelivery && show) { $('#viewer-counter').textContent = `${label} ${Math.round(pct)} %`; }
   const wrap = $('#export-progress-wrap');
   if (!show) {
     wrap.classList.add('hidden');
@@ -1518,7 +1539,9 @@ function canShareFile(file) {
     return false;
   }
 }
+let exportDelivery = null; // galerie si může převzít hotový soubor (prohlížeč fotek)
 function deliverExport(blob, filename) {
+  if (exportDelivery) { exportDelivery(blob, filename); return; }
   const file = new File([blob], filename, { type: blob.type });
   if (!canShareFile(file)) {
     downloadBlob(blob, filename);
@@ -1814,3 +1837,664 @@ let seenDedication = false;
 try { seenDedication = localStorage.getItem(DEDICATION_KEY) === '1'; } catch { /* ignorovat */ }
 if (!seenDedication) showDedication();
 
+
+// =========================================================================
+// DIALOGOVÉ OKNO – jednoduchá náhrada prompt/confirm, velká tlačítka
+// =========================================================================
+function openDialog({ title, text = '', input = null, okLabel = 'OK', cancelLabel = 'Zrušit', options = null, danger = false }) {
+  return new Promise((resolve) => {
+    const dlg = $('#dialog');
+    const inp = $('#dialog-input');
+    const ok = $('#dialog-ok');
+    const opts = $('#dialog-options');
+    $('#dialog-title').textContent = title;
+    $('#dialog-text').textContent = text;
+    $('#dialog-text').classList.toggle('hidden', !text);
+    inp.classList.toggle('hidden', !input);
+    if (input) { inp.value = input.value || ''; inp.placeholder = input.placeholder || ''; }
+    ok.textContent = okLabel;
+    ok.className = `px-4 py-2.5 rounded-xl text-sm font-semibold ${danger ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-kodak hover:bg-kodakHover text-black'}${options ? ' hidden' : ''}`;
+    $('#dialog-cancel').textContent = cancelLabel;
+    opts.innerHTML = '';
+    opts.classList.toggle('hidden', !options);
+    opts.classList.toggle('flex', !!options);
+
+    const close = (value) => {
+      dlg.classList.add('hidden');
+      dlg.classList.remove('flex');
+      $('#dialog-form').onsubmit = null;
+      $('#dialog-cancel').onclick = null;
+      document.removeEventListener('keydown', onKey);
+      resolve(value);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(null); };
+    document.addEventListener('keydown', onKey);
+    (options || []).forEach(o => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = o.label;
+      b.className = `w-full px-4 py-3 rounded-xl text-sm font-semibold text-left ${o.primary ? 'bg-kodak hover:bg-kodakHover text-black' : 'bg-panelLight hover:bg-zinc-700 text-white'}`;
+      b.onclick = () => close(o.value);
+      opts.appendChild(b);
+    });
+    $('#dialog-form').onsubmit = (e) => {
+      e.preventDefault();
+      if (input) {
+        const v = inp.value.trim();
+        if (!v) { inp.focus(); return; }
+        close(v);
+      } else close(true);
+    };
+    $('#dialog-cancel').onclick = () => close(null);
+    dlg.classList.remove('hidden');
+    dlg.classList.add('flex');
+    setTimeout(() => (input ? inp : (options ? opts.querySelector('button') : ok))?.focus(), 30);
+  });
+}
+
+// =========================================================================
+// GALERIE – projekty (alba) a jejich 3D fotky, vše uložené v zařízení
+// =========================================================================
+const fmtDate = (t) => new Date(t).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
+const photoCount = (n) => (n === 1 ? '1 fotka' : n >= 2 && n <= 4 ? `${n} fotky` : `${n} fotek`);
+const loadBitmaps = (blobs) => Promise.all((blobs || []).map(b => createImageBitmap(b)));
+
+// Vrtící se náhledy – jeden společný časovač pro všechny dlaždice
+let galleryTiles = [];
+let galleryTimer = null;
+let galleryTick = 0;
+const BOUNCE = [0, 1, 2, 3, 2, 1];
+function stopGalleryAnimation() {
+  clearInterval(galleryTimer);
+  galleryTimer = null;
+  galleryTiles.forEach(t => t.bitmaps.forEach(b => b.close && b.close()));
+  galleryTiles = [];
+}
+function startGalleryAnimation() {
+  clearInterval(galleryTimer);
+  galleryTimer = setInterval(() => {
+    galleryTick++;
+    galleryTiles.forEach(t => {
+      if (t.bitmaps.length < 4) return;
+      const ctx = t.canvas.getContext('2d');
+      ctx.drawImage(t.bitmaps[BOUNCE[galleryTick % BOUNCE.length]], 0, 0, t.canvas.width, t.canvas.height);
+    });
+  }, 140);
+}
+async function addTile(canvas, thumbs) {
+  const bitmaps = await loadBitmaps(thumbs);
+  if (!bitmaps.length) return;
+  canvas.width = bitmaps[0].width;
+  canvas.height = bitmaps[0].height;
+  canvas.getContext('2d').drawImage(bitmaps[0], 0, 0);
+  galleryTiles.push({ canvas, bitmaps });
+}
+
+async function renderGallery() {
+  stopGalleryAnimation();
+  if (state.galleryProjectId) {
+    const project = await store.getProject(state.galleryProjectId);
+    if (project) return renderProjectView(project);
+    state.galleryProjectId = null;
+  }
+  $('#gallery-project').classList.add('hidden');
+  $('#gallery-projects').classList.remove('hidden');
+  let projects = [];
+  try {
+    projects = await store.listProjects();
+  } catch (err) {
+    console.error(err);
+    showToast('Úložiště v tomhle prohlížeči není dostupné (soukromý režim?). Galerie nepůjde uložit.', 'error', 6000);
+  }
+  const grid = $('#projects-grid');
+  grid.innerHTML = '';
+  $('#projects-empty').classList.toggle('hidden', projects.length > 0);
+  for (const p of projects) {
+    const card = document.createElement('button');
+    card.className = 'text-left bg-panel border border-zinc-800 hover:border-kodak/60 rounded-2xl overflow-hidden transition active:scale-[0.98]';
+    card.innerHTML = `
+      <div class="aspect-[3/4] bg-darkroom flex items-center justify-center overflow-hidden">
+        ${p.cover ? '<canvas class="w-full h-full object-cover"></canvas>' : '<span class="text-zinc-600 text-sm">zatím prázdný</span>'}
+      </div>
+      <div class="p-3">
+        <div class="font-semibold text-white truncate"></div>
+        <div class="text-xs text-zinc-400 mt-0.5">${photoCount(p.count)} · ${fmtDate(p.updatedAt)}</div>
+      </div>`;
+    card.querySelector('.font-semibold').textContent = p.name;
+    card.addEventListener('click', () => openProject(p.id));
+    grid.appendChild(card);
+    if (p.cover) addTile(card.querySelector('canvas'), p.cover.thumbs);
+  }
+  startGalleryAnimation();
+}
+
+let currentPhotos = [];
+async function renderProjectView(project) {
+  $('#gallery-projects').classList.add('hidden');
+  $('#gallery-project').classList.remove('hidden');
+  currentPhotos = await store.listPhotos(project.id);
+  $('#project-title').textContent = project.name;
+  $('#project-meta').textContent = `${photoCount(currentPhotos.length)} · založeno ${fmtDate(project.createdAt)}`;
+  $('#photos-empty').classList.toggle('hidden', currentPhotos.length > 0);
+  $('#btn-slideshow').disabled = currentPhotos.length === 0;
+  $('#btn-slideshow').classList.toggle('opacity-50', currentPhotos.length === 0);
+  const grid = $('#photos-grid');
+  grid.innerHTML = '';
+  currentPhotos.forEach((ph, i) => {
+    const tile = document.createElement('button');
+    tile.className = 'bg-panel border border-zinc-800 hover:border-kodak/60 rounded-2xl overflow-hidden transition active:scale-[0.98]';
+    tile.setAttribute('aria-label', `Otevřít fotku ${i + 1}`);
+    tile.innerHTML = '<div class="aspect-[3/4] bg-darkroom overflow-hidden"><canvas class="w-full h-full object-cover"></canvas></div>';
+    tile.addEventListener('click', () => openViewer(currentPhotos, i));
+    grid.appendChild(tile);
+    addTile(tile.querySelector('canvas'), ph.thumbs);
+  });
+  startGalleryAnimation();
+}
+
+function openProject(id) {
+  state.galleryProjectId = id;
+  if (state.step !== 0) goToStep(0); else renderGallery();
+}
+
+$('#btn-all-projects').addEventListener('click', () => { state.galleryProjectId = null; renderGallery(); });
+
+async function newProjectFlow() {
+  const name = await openDialog({ title: 'Nový projekt', text: 'Jak se bude jmenovat? Třeba podle akce nebo místa.', input: { placeholder: 'např. Vánoce 2026' }, okLabel: 'Založit' });
+  if (!name) return null;
+  const p = await store.createProject(name);
+  store.requestPersistence();
+  return p;
+}
+$('#btn-new-project').addEventListener('click', async () => { const p = await newProjectFlow(); if (p) openProject(p.id); });
+$('#btn-new-project-empty').addEventListener('click', async () => { const p = await newProjectFlow(); if (p) openProject(p.id); });
+$('#btn-try-demo').addEventListener('click', () => { state.editing = null; generateDemoFrames(); });
+
+$('#btn-rename-project').addEventListener('click', async () => {
+  const p = await store.getProject(state.galleryProjectId);
+  if (!p) return;
+  const name = await openDialog({ title: 'Přejmenovat projekt', input: { value: p.name }, okLabel: 'Uložit' });
+  if (!name) return;
+  await store.renameProject(p.id, name);
+  renderGallery();
+});
+
+$('#btn-delete-project').addEventListener('click', async () => {
+  const p = await store.getProject(state.galleryProjectId);
+  if (!p) return;
+  const ok = await openDialog({
+    title: `Smazat „${p.name}“?`,
+    text: `Projekt a ${photoCount(currentPhotos.length)} se smažou z tohoto zařízení. Soubory projektu, které sis uložil, zůstanou.`,
+    okLabel: 'Smazat', danger: true
+  });
+  if (!ok) return;
+  await store.deleteProject(p.id);
+  if (state.editing && state.editing.projectId === p.id) state.editing = null;
+  state.galleryProjectId = null;
+  showToast('Projekt smazán.', 'info');
+  renderGallery();
+});
+
+// ---- Uložení projektu do souboru (přenos do jiného zařízení, záloha) ----
+const isTouchDevice = () => matchMedia('(pointer: coarse)').matches;
+$('#btn-save-project-file').addEventListener('click', async () => {
+  const p = await store.getProject(state.galleryProjectId);
+  if (!p) return;
+  const btn = $('#btn-save-project-file');
+  btn.disabled = true;
+  btn.textContent = 'Připravuji soubor…';
+  try {
+    const blob = await store.exportProject(p.id, APP_VERSION);
+    const filename = store.projectFileName(p.name);
+    const sizeMB = (blob.size / 1024 / 1024).toFixed(1);
+    // Počítač (Chrome/Edge): okno „Uložit jako“ – vybere se složka
+    if (window.showSaveFilePicker && !isTouchDevice()) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: 'Projekt Nishika', accept: { 'application/octet-stream': ['.nishika'] } }]
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        showToast(`Projekt uložen (${sizeMB} MB). Na jiném zařízení ho otevři tlačítkem „Otevřít ze souboru“.`, 'success', 5000);
+      } catch (err) {
+        if (err.name !== 'AbortError') throw err;
+      }
+      return;
+    }
+    // Telefon / tablet: uložit do Stažených, nebo rovnou poslat (Quick Share, Bluetooth…)
+    const file = new File([blob], filename, { type: 'application/octet-stream' });
+    let choice = 'save';
+    if (canShareFile(file)) {
+      choice = await openDialog({
+        title: 'Uložit projekt',
+        text: `Soubor ${filename} (${sizeMB} MB) obsahuje všechny fotky projektu.`,
+        options: [
+          { value: 'save', label: 'Uložit do zařízení (Stažené soubory)', primary: true },
+          { value: 'share', label: 'Poslat do jiného zařízení (Quick Share, Bluetooth…)' }
+        ]
+      });
+    }
+    if (choice === 'save') {
+      downloadBlob(blob, filename);
+      showToast(`Projekt uložen do Stažených souborů (${sizeMB} MB).`, 'success', 5000);
+    } else if (choice === 'share') {
+      try { await navigator.share({ files: [file], title: p.name }); } catch (err) { if (err.name !== 'AbortError') throw err; }
+    }
+  } catch (err) {
+    console.error(err);
+    showToast(`Projekt se nepodařilo uložit: ${err.message || err}`, 'error', 6000);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Uložit do souboru';
+  }
+});
+
+// ---- Otevření projektů ze souborů (jde vybrat víc najednou) ----
+$('#input-open-project').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  const opened = [];
+  for (const f of files) {
+    try {
+      const r = await store.importProject(f);
+      opened.push(r);
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || `Soubor „${f.name}“ se nepodařilo otevřít.`, 'error', 6000);
+    }
+  }
+  if (!opened.length) return;
+  store.requestPersistence();
+  const ids = [...new Set(opened.map(r => r.project.id))];
+  if (ids.length === 1) {
+    const added = opened.reduce((a, r) => a + r.added, 0);
+    const updated = opened.reduce((a, r) => a + r.updated, 0);
+    const what = added || updated
+      ? [added && (added === 1 ? '1 nová fotka' : added <= 4 ? `${added} nové fotky` : `${added} nových fotek`),
+        updated && (updated === 1 ? '1 upravená' : updated <= 4 ? `${updated} upravené` : `${updated} upravených`)].filter(Boolean).join(', ')
+      : 'nic nového, už ho tu máš';
+    showToast(`Projekt „${opened[0].project.name}“ otevřen – ${what}.`, 'success', 5000);
+    openProject(ids[0]);
+  } else {
+    showToast(ids.length <= 4 ? `Otevřeny ${ids.length} projekty.` : `Otevřeno ${ids.length} projektů.`, 'success', 5000);
+    state.galleryProjectId = null;
+    renderGallery();
+  }
+});
+
+// =========================================================================
+// PROHLÍŽEČ FOTEK – přes celou obrazovku, vrtění / naklánění / prst
+// =========================================================================
+const viewer = { photos: [], index: 0, bitmaps: [], mode: 'wiggle', pos: 1.5, scrubUntil: 0, timer: null, slideshow: null, tiltZero: null, lastTilt: 0 };
+
+function viewerDraw() {
+  const c = $('#viewer-canvas');
+  const bm = viewer.bitmaps;
+  if (bm.length < 4) return;
+  const ctx = c.getContext('2d');
+  const ph = viewer.photos[viewer.index];
+  if (viewer.mode === 'wiggle' && Date.now() > viewer.scrubUntil) {
+    const seq = (ph.preview && ph.preview.loopType === 'loop') ? [0, 1, 2, 3] : BOUNCE;
+    const speed = (ph.preview && ph.preview.speed) || 130;
+    ctx.drawImage(bm[seq[Math.floor(Date.now() / speed) % seq.length]], 0, 0);
+  } else {
+    const p = Math.max(0, Math.min(3, viewer.pos));
+    const i0 = Math.floor(p), i1 = Math.min(3, i0 + 1), f = p - i0;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bm[i0], 0, 0);
+    if (f > 0.01) { ctx.globalAlpha = f; ctx.drawImage(bm[i1], 0, 0); ctx.globalAlpha = 1; }
+  }
+}
+
+async function viewerShow(index) {
+  const n = viewer.photos.length;
+  if (!n) return closeViewer();
+  viewer.index = (index + n) % n;
+  viewer.bitmaps.forEach(b => b.close && b.close());
+  viewer.bitmaps = [];
+  const ph = viewer.photos[viewer.index];
+  const bms = await loadBitmaps(ph.view);
+  if (viewer.photos[viewer.index] !== ph) { bms.forEach(b => b.close()); return; }
+  viewer.bitmaps = bms;
+  const c = $('#viewer-canvas');
+  c.width = bms[0].width;
+  c.height = bms[0].height;
+  $('#viewer-counter').textContent = `${viewer.slideshow ? 'Promítání · ' : ''}Fotka ${viewer.index + 1} z ${n}`;
+  const single = n < 2;
+  $('#viewer-prev').classList.toggle('hidden', single);
+  $('#viewer-next').classList.toggle('hidden', single);
+  viewerDraw();
+}
+
+function onViewerTilt(e) {
+  if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+  const t = sideTilt(e);
+  viewer.lastTilt = t;
+  if (viewer.mode !== 'tilt') return;
+  if (viewer.tiltZero === null) viewer.tiltZero = t;
+  const norm = Math.max(-1, Math.min(1, (t - viewer.tiltZero) / 20));
+  viewer.pos = ((norm + 1) / 2) * 3;
+}
+
+function onViewerKey(e) {
+  if ($('#viewer').classList.contains('hidden')) return;
+  if (!$('#dialog').classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'ArrowRight') { stopSlideshow(); viewerShow(viewer.index + 1); }
+  else if (e.key === 'ArrowLeft') { stopSlideshow(); viewerShow(viewer.index - 1); }
+}
+
+function stopSlideshow() {
+  clearInterval(viewer.slideshow);
+  viewer.slideshow = null;
+}
+
+function openViewer(photos, index, { slideshow = false } = {}) {
+  viewer.photos = photos;
+  viewer.mode = 'wiggle';
+  viewer.tiltZero = null;
+  $('#viewer-mode').textContent = 'Naklánět telefonem';
+  stopGalleryAnimation();
+  $('#viewer').classList.remove('hidden');
+  $('#viewer').classList.add('flex');
+  document.body.style.overflow = 'hidden';
+  $('#toast-container').style.top = '4.5rem'; // upozornění pod horní lištou prohlížeče
+  clearInterval(viewer.timer);
+  viewer.timer = setInterval(viewerDraw, 33);
+  window.addEventListener('deviceorientation', onViewerTilt);
+  document.addEventListener('keydown', onViewerKey);
+  stopSlideshow();
+  if (slideshow && photos.length > 1) viewer.slideshow = setInterval(() => viewerShow(viewer.index + 1), 5000);
+  viewerShow(index);
+}
+
+function closeViewer() {
+  clearInterval(viewer.timer);
+  stopSlideshow();
+  window.removeEventListener('deviceorientation', onViewerTilt);
+  document.removeEventListener('keydown', onViewerKey);
+  viewer.bitmaps.forEach(b => b.close && b.close());
+  viewer.bitmaps = [];
+  $('#viewer').classList.add('hidden');
+  $('#viewer').classList.remove('flex');
+  document.body.style.overflow = '';
+  $('#toast-container').style.top = '';
+  if (state.step === 0) renderGallery();
+}
+
+$('#viewer-close').addEventListener('click', closeViewer);
+$('#viewer-prev').addEventListener('click', () => { stopSlideshow(); viewerShow(viewer.index - 1); });
+$('#viewer-next').addEventListener('click', () => { stopSlideshow(); viewerShow(viewer.index + 1); });
+$('#btn-slideshow').addEventListener('click', () => { if (currentPhotos.length) openViewer(currentPhotos, 0, { slideshow: true }); });
+
+// prst / myš přes fotku = ruční pohyb mezi snímky
+const viewerStage = $('#viewer-stage');
+const viewerScrub = (clientX) => {
+  const r = $('#viewer-canvas').getBoundingClientRect();
+  viewer.pos = Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * 3;
+  if (viewer.mode === 'wiggle') viewer.scrubUntil = Date.now() + 1500;
+};
+viewerStage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) viewerScrub(e.clientX); });
+viewerStage.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) viewerScrub(e.clientX); });
+
+$('#viewer-mode').addEventListener('click', async () => {
+  if (viewer.mode === 'tilt') {
+    viewer.mode = 'wiggle';
+    $('#viewer-mode').textContent = 'Naklánět telefonem';
+    return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (await DeviceOrientationEvent.requestPermission() !== 'granted') return;
+    }
+  } catch { /* bez gyroskopu */ }
+  viewer.mode = 'tilt';
+  viewer.tiltZero = null;
+  viewer.pos = 1.5;
+  $('#viewer-mode').textContent = 'Zpět na vrtění';
+  showToast('Nakláněj telefonem do stran. Bez gyroskopu jezdi prstem nebo myší přes fotku.', 'info', 3500);
+});
+
+// Export z prohlížeče: hotové snímky fotky → video / GIF
+async function viewerExport(kind) {
+  const ph = viewer.photos[viewer.index];
+  const canvases = viewer.bitmaps.map(b => {
+    const c = document.createElement('canvas');
+    c.width = b.width; c.height = b.height;
+    c.getContext('2d').drawImage(b, 0, 0);
+    return c;
+  });
+  if (canvases.length < 4) return;
+  const saved = { frames: state.processedFrames, speed: state.preview.speed, loop: state.preview.loopType };
+  state.processedFrames = canvases;
+  state.preview.speed = (ph.preview && ph.preview.speed) || 130;
+  state.preview.loopType = (ph.preview && ph.preview.loopType) || 'bounce';
+  let result = null;
+  exportDelivery = (blob, filename) => { result = { blob, filename }; };
+  const stopShow = !!viewer.slideshow;
+  stopSlideshow();
+  try {
+    await runExport(kind === 'video' ? exportVideo : exportGIF);
+  } finally {
+    exportDelivery = null;
+    state.processedFrames = saved.frames;
+    state.preview.speed = saved.speed;
+    state.preview.loopType = saved.loop;
+    viewerShow(viewer.index);
+  }
+  if (!result) return;
+  const file = new File([result.blob], result.filename, { type: result.blob.type });
+  if (!canShareFile(file)) { downloadBlob(result.blob, result.filename); return; }
+  const choice = await openDialog({
+    title: kind === 'video' ? 'Video je hotové' : 'GIF je hotový',
+    text: kind === 'video' ? 'Video jde poslat do WhatsAppu, Messengeru i dát na Instagram.' : 'GIF se hodí hlavně do zpráv.',
+    options: [
+      { value: 'share', label: 'Poslat (WhatsApp, e-mail…)', primary: true },
+      { value: 'save', label: 'Uložit do zařízení' }
+    ]
+  });
+  if (choice === 'save') downloadBlob(result.blob, result.filename);
+  else if (choice === 'share') {
+    try { await navigator.share({ files: [file] }); } catch (err) { if (err.name !== 'AbortError') downloadBlob(result.blob, result.filename); }
+  }
+  if (stopShow) { /* promítání po exportu nepokračuje – uživatel ho spustí znovu */ }
+}
+$('#viewer-video').addEventListener('click', () => viewerExport('video'));
+$('#viewer-gif').addEventListener('click', () => viewerExport('gif'));
+
+$('#viewer-delete').addEventListener('click', async () => {
+  const ph = viewer.photos[viewer.index];
+  const ok = await openDialog({ title: 'Smazat tuhle fotku?', text: 'Fotka zmizí z projektu v tomhle zařízení.', okLabel: 'Smazat', danger: true });
+  if (!ok) return;
+  await store.deletePhoto(ph.id);
+  viewer.photos = viewer.photos.filter(p => p.id !== ph.id);
+  if (!viewer.photos.length) { closeViewer(); return; }
+  viewerShow(Math.min(viewer.index, viewer.photos.length - 1));
+});
+
+$('#viewer-edit').addEventListener('click', async () => {
+  const ph = viewer.photos[viewer.index];
+  closeViewer();
+  await loadPhotoIntoEditor(ph);
+});
+
+// =========================================================================
+// EDITOR ↔ GALERIE – nová fotka, úprava uložené, uložení do projektu
+// =========================================================================
+const DEFAULT_EDITS = { brightness: 0, contrast: 0, saturation: 0, temperature: 0, vignette: 15, grain: 10, matchExposure: true, autoCrop: true, aspectRatio: 'orig' };
+
+function syncEditorControls() {
+  editBindings.forEach(([key, suffix]) => {
+    $(`#edit-${key}`).value = state.edits[key];
+    $(`#val-${key}`).textContent = `${state.edits[key]}${suffix}`;
+  });
+  $('#chk-match-exposure').checked = state.edits.matchExposure;
+  $('#chk-auto-crop').checked = state.edits.autoCrop;
+  $$('.ratio-btn').forEach(b => {
+    b.className = b.dataset.ratio === state.edits.aspectRatio
+      ? 'ratio-btn py-2 rounded-xl text-xs font-semibold bg-kodak text-black transition'
+      : 'ratio-btn py-2 rounded-xl text-xs font-semibold bg-panelLight text-zinc-300 hover:text-white transition';
+  });
+  $('#slider-speed').value = state.preview.speed;
+  $('#val-speed').textContent = `${state.preview.speed} ms`;
+  $$('.loop-btn').forEach(b => {
+    b.className = b.dataset.loop === state.preview.loopType
+      ? 'loop-btn px-3 py-2 rounded-lg text-xs font-semibold bg-kodak text-black'
+      : 'loop-btn px-3 py-2 rounded-lg text-xs font-semibold bg-panelLight text-zinc-300';
+  });
+}
+
+function resetWorkspace() {
+  state.frames = [];
+  state.processedFrames = [];
+  state.rawFour = [null, null, null, null];
+  state.rawPairs = [null, null];
+  state.rawStrip = null;
+  state.filmType = 'positive';
+  state.filmTypeManual = false;
+  state.selectedFrame = 1;
+  state.edits = { ...DEFAULT_EDITS };
+  state.preview.speed = 130;
+  state.preview.loopType = 'bounce';
+  syncEditorControls();
+  updateFilmTypeUI();
+  render4FileSlots();
+  $('#preview-2pairs-wrap').classList.add('hidden');
+  $('#preview-1strip-wrap').classList.add('hidden');
+  $('#btn-step1-next').disabled = true;
+}
+
+async function startNewPhoto(projectId) {
+  if (state.editing && !state.editing.saved && state.frames.length === 4) {
+    const ok = await openDialog({ title: 'Zahodit rozpracovanou fotku?', text: 'Fotka, na které jsi pracoval, není uložená v projektu.', okLabel: 'Zahodit a začít novou', danger: true });
+    if (!ok) return;
+  }
+  resetWorkspace();
+  state.editing = { projectId, photoId: null, saved: false };
+  goToStep(1);
+}
+$('#btn-new-photo').addEventListener('click', () => startNewPhoto(state.galleryProjectId));
+
+async function loadPhotoIntoEditor(ph) {
+  const bitmaps = await loadBitmaps(ph.frames);
+  resetWorkspace();
+  state.frames = bitmaps.map((b, i) => {
+    const c = document.createElement('canvas');
+    c.width = b.width; c.height = b.height;
+    c.getContext('2d', { willReadFrequently: true }).drawImage(b, 0, 0);
+    b.close && b.close();
+    const a = (ph.align && ph.align[i]) || {};
+    return { canvas: c, dx: a.dx || 0, dy: a.dy || 0, rot: a.rot || 0, anchor: a.anchor || null, gain: a.gain ?? 1 };
+  });
+  state.edits = { ...DEFAULT_EDITS, ...(ph.edits || {}) };
+  if (ph.preview) {
+    state.preview.speed = ph.preview.speed || 130;
+    state.preview.loopType = ph.preview.loopType || 'bounce';
+    if (ph.preview.gyroSensitivity) state.preview.gyroSensitivity = ph.preview.gyroSensitivity;
+    if (ph.preview.gyroBlend) state.preview.gyroBlend = ph.preview.gyroBlend;
+  }
+  state.filmType = ph.filmType || 'positive';
+  syncEditorControls();
+  $('#btn-step1-next').disabled = false;
+  state.editing = { projectId: ph.projectId, photoId: ph.id, createdAt: ph.createdAt, saved: true };
+  goToStep(2);
+  showToast('Fotka otevřena k úpravě. Až budeš hotový, ulož ji v posledním kroku.', 'info', 4000);
+}
+
+async function updateEditingBanner() {
+  const show = state.step >= 1 && state.editing;
+  $('#editing-banner').classList.toggle('hidden', !show);
+  if (!show) return;
+  const p = await store.getProject(state.editing.projectId).catch(() => null);
+  $('#editing-label').textContent = state.editing.photoId ? 'Upravuješ fotku v projektu' : 'Nová 3D fotka do projektu';
+  $('#editing-project-name').textContent = p ? `„${p.name}“` : '';
+}
+$('#btn-back-gallery').addEventListener('click', () => {
+  if (state.editing) state.galleryProjectId = state.editing.projectId;
+  goToStep(0);
+});
+
+async function updateSaveCard() {
+  const btn = $('#btn-save-to-project');
+  if (state.editing && state.editing.photoId) btn.textContent = 'Uložit změny do projektu';
+  else if (state.editing) {
+    const p = await store.getProject(state.editing.projectId).catch(() => null);
+    btn.textContent = p ? `Uložit do projektu „${p.name}“` : 'Uložit do projektu';
+  } else btn.textContent = 'Uložit do projektu…';
+}
+
+const canvasToJpeg = (c, q) => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Obrázek se nepodařilo uložit.'))), 'image/jpeg', q));
+function scaledCanvas(src, maxDim) {
+  const s = Math.min(1, maxDim / Math.max(src.width, src.height));
+  if (s === 1) return src;
+  const c = document.createElement('canvas');
+  c.width = Math.round(src.width * s);
+  c.height = Math.round(src.height * s);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+async function chooseProjectForSave() {
+  const projects = await store.listProjects();
+  const choice = await openDialog({
+    title: 'Do kterého projektu?',
+    text: projects.length ? 'Vyber projekt, kam se fotka uloží.' : 'Zatím nemáš žádný projekt – založ si první.',
+    options: [
+      ...projects.slice(0, 6).map((p, i) => ({ value: p.id, label: `${p.name} (${photoCount(p.count)})`, primary: i === 0 })),
+      { value: '__new', label: '+ Nový projekt…', primary: projects.length === 0 }
+    ]
+  });
+  if (!choice) return null;
+  if (choice === '__new') { const p = await newProjectFlow(); return p ? p.id : null; }
+  return choice;
+}
+
+$('#btn-save-to-project').addEventListener('click', async () => {
+  if (state.frames.length < 4) return;
+  if (!state.editing) {
+    const projectId = await chooseProjectForSave();
+    if (!projectId) return;
+    state.editing = { projectId, photoId: null, saved: false };
+  }
+  const btn = $('#btn-save-to-project');
+  btn.disabled = true;
+  btn.textContent = 'Ukládám…';
+  try {
+    buildProcessedFrames();
+    const frames = await Promise.all(state.frames.map(f => canvasToJpeg(f.canvas, 0.92)));
+    const view = await Promise.all(state.processedFrames.map(c => canvasToJpeg(scaledCanvas(c, 1200), 0.88)));
+    const thumbs = await Promise.all(state.processedFrames.map(c => canvasToJpeg(scaledCanvas(c, 360), 0.8)));
+    const v0 = scaledCanvas(state.processedFrames[0], 1200);
+    const rec = await store.savePhoto({
+      id: state.editing.photoId || undefined,
+      createdAt: state.editing.createdAt,
+      projectId: state.editing.projectId,
+      name: '',
+      frames, view, thumbs,
+      width: v0.width, height: v0.height,
+      align: state.frames.map(f => ({ dx: f.dx, dy: f.dy, rot: f.rot, gain: f.gain, anchor: f.anchor })),
+      edits: { ...state.edits },
+      preview: { speed: state.preview.speed, loopType: state.preview.loopType, gyroSensitivity: state.preview.gyroSensitivity, gyroBlend: state.preview.gyroBlend },
+      filmType: state.filmType
+    });
+    store.requestPersistence();
+    state.editing = { projectId: rec.projectId, photoId: rec.id, createdAt: rec.createdAt, saved: true };
+    showToast('Uloženo do projektu!', 'success');
+    state.galleryProjectId = rec.projectId;
+    goToStep(0);
+  } catch (err) {
+    console.error(err);
+    showToast(`Uložení se nepovedlo: ${err.message || err}`, 'error', 6000);
+  } finally {
+    btn.disabled = false;
+    updateSaveCard();
+  }
+});
+
+// Start: aplikace se otevře na galerii
+goToStep(0);

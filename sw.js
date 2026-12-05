@@ -6,7 +6,7 @@
 //  - ostatní soubory (mají v URL ?v=verze): nejdřív cache, jinak síť
 //
 // VERSION mění skript `npm run bump -- x.y.z`.
-const VERSION = '0.5.4';
+const VERSION = '0.6.0';
 const CACHE = `nishika-studio-${VERSION}`;
 
 const SHELL = [
@@ -19,6 +19,7 @@ const SHELL = [
   `assets/js/slicing.js?v=${VERSION}`,
   `assets/js/negative.js?v=${VERSION}`,
   `assets/js/tiff.js?v=${VERSION}`,
+  `assets/js/store.js?v=${VERSION}`,
   'assets/vendor/UTIF.js',
   'assets/vendor/pako_inflate.min.js',
   'assets/fonts/inter-latin-wght-normal.woff2',

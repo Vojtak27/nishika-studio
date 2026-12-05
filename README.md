@@ -7,6 +7,11 @@ Všechno běží lokálně v prohlížeči a fotky se nikam neodesílají.
 
 ## Co umí
 
+0. **Galerie projektů:** projekt je album 3D fotek, například „Vánoce 2026“. Ukládá se jen v zařízení (IndexedDB v prohlížeči), žádný cloud.
+   - Vrtící se náhledy, prohlížení přes celou obrazovku (vrtění, naklánění telefonem, prst nebo myš), promítání.
+   - Uloženou fotku jde kdykoli znovu otevřít a upravit, protože se ukládají zdrojové snímky i všechna nastavení.
+   - **Soubor `.nishika`:** celý projekt v jednom souboru pro přenos mezi telefonem, tabletem a PC nebo jako záloha. Jde o obyčejný ZIP (`nishika.json` + JPG snímky). Otevřít jde víc souborů najednou. Stejný projekt se sloučí: u každé fotky vyhraje novější verze a nic se nesmaže.
+
 1. **Import:** Nishika dá na jedno běžné políčko 35mm filmu (36 × 24 mm) dva snímky, takže jedna 3D fotka zabere 2 políčka. Výchozí režim jsou proto **2 skeny z laborky**, každý se 2 snímky. Jde nahrát i 1 dlouhý pás se 4 snímky nebo 4 samostatné fotky. Snímky na skenu se najdou **automaticky** podle prázdných mezer a výsledek se zkontroluje proti formátu snímku (cca 17 × 24 mm). Posuvníky slouží k doladění, horní i dolní okraj zvlášť. Když animace „skáče“, tlačítko **Prohodit pořadí skenů** to srovná, protože film jde ve foťáku opačným směrem.
    - **Negativy z domácího skeneru:** barevný negativ se pozná a převede sám (odstraní se oranžová maska, všechny 4 snímky mají stejné nastavení, takže barvy neblikají). ČB negativ se přepne ručně. Načte i **TIFF** (8/16 bit, LZW/Deflate).
 2. **Zarovnání:**
@@ -31,6 +36,7 @@ assets/js/align.js    automatické zarovnání (template matching)
 assets/js/gif.js      GIF enkodér (paleta, dithering, LZW)
 assets/js/slicing.js  automatické nalezení políček na skenu
 assets/js/negative.js převod negativů na pozitiv
+assets/js/store.js    úložiště projektů v zařízení + soubor .nishika (ZIP bez knihoven)
 assets/js/tiff.js     načítání TIFF (knihovny v assets/vendor/ se stáhnou až při potřebě)
 assets/fonts/         písmo Inter (lokálně, kvůli offline režimu)
 assets/icons/         ikony aplikace
