@@ -1,6 +1,6 @@
 {
   "name": "nishika-studio",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Editor 3D wigglegramů z fotoaparátu Nishika N8000 (statická webová aplikace)",
   "scripts": {

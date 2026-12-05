@@ -140,7 +140,7 @@ export function detectFrames(canvas, n, limits) {
   // filmové podložky. Obraz je ve všech snímcích naráz a tvoří jeden dlouhý
   // souvislý pás řádků. Natištěný text, proužky, perforace nebo tečka z LED
   // v okraji filmu jsou jen tenké pruhy, takže se vezme nejdelší souvislý pás
-  // (krátké tmavé úseky uvnitř obrazu do 3 % výšky ho nepřeruší).
+  // (krátké tmavé úseky uvnitř obrazu do 1,5 % výšky ho nepřeruší).
   const isContentRow = (yy) => {
     if (base === null) return rowStd[yy] >= colP.T * 1.2;
     let far = 0, cnt = 0;
@@ -150,7 +150,7 @@ export function detectFrames(canvas, n, limits) {
     }
     return far / Math.max(1, cnt) >= 0.15;
   };
-  const K = Math.max(3, Math.round(h * 0.03));
+  const K = Math.max(3, Math.round(h * 0.015));
   let band = null, start = -1, last = -1;
   for (let yy = 0; yy < h; yy++) {
     if (!isContentRow(yy)) continue;
@@ -197,7 +197,7 @@ export function detectFrames(canvas, n, limits) {
   // (tmavá obloha okraj jen prodlouží, nikdy nezkrátí).
   const NOMINAL_RATIO = 17 / 24;
   const ratio = fw / Math.max(1, h - top - bottom);
-  if (ratio > 0.95 || ratio < 0.6) {
+  if (ratio > 0.95 || ratio < 0.64) {
     const fh = Math.min(h, fw / NOMINAL_RATIO);
     if (top <= bottom) bottom = Math.max(0, h - fh - top);
     else top = Math.max(0, h - fh - bottom);
