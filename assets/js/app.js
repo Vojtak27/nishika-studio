@@ -1,13 +1,13 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.5.0';
-import { encodeGIF } from './gif.js?v=0.5.0';
-import { detectFrames } from './slicing.js?v=0.5.0';
-import { detectFilmType, computeNegativeParams, convertNegative } from './negative.js?v=0.5.0';
-import { isTiff, tiffToCanvas } from './tiff.js?v=0.5.0';
+import { autoAlign } from './align.js?v=0.5.1';
+import { encodeGIF } from './gif.js?v=0.5.1';
+import { detectFrames } from './slicing.js?v=0.5.1';
+import { detectFilmType, computeNegativeParams, convertNegative } from './negative.js?v=0.5.1';
+import { isTiff, tiffToCanvas } from './tiff.js?v=0.5.1';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.1';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {

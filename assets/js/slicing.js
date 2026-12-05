@@ -136,33 +136,59 @@ export function detectFrames(canvas, n, limits) {
     for (let x = x0; x < x1; x++) s += img.y[yy * w + x];
     rowMean[yy] = s / Math.max(1, x1 - x0);
   }
-  // Okrajový řádek = skoro celý má barvu filmové podložky. Počítá se podíl
-  // pixelů, ne průměr – v okraji filmu bývá natištěný text (číslo políčka,
-  // KODAK 400…) nebo tečka z LED, a ty nesmí hledání okraje zastavit.
-  const isMarginRow = (yy) => {
-    if (base === null) return rowStd[yy] < colP.T * 1.2;
-    let near = 0, cnt = 0;
+  // Řádek s obrazem = aspoň 15 % pixelů (uvnitř snímků) se liší od barvy
+  // filmové podložky. Obraz je ve všech snímcích naráz a tvoří jeden dlouhý
+  // souvislý pás řádků. Natištěný text, proužky, perforace nebo tečka z LED
+  // v okraji filmu jsou jen tenké pruhy, takže se vezme nejdelší souvislý pás
+  // (krátké tmavé úseky uvnitř obrazu do 3 % výšky ho nepřeruší).
+  const isContentRow = (yy) => {
+    if (base === null) return rowStd[yy] >= colP.T * 1.2;
+    let far = 0, cnt = 0;
     for (let x = x0; x < x1; x += 2) {
-      if (Math.abs(img.y[yy * w + x] - base) < baseTol) near++;
+      if (Math.abs(img.y[yy * w + x] - base) >= baseTol) far++;
       cnt++;
     }
-    return near / Math.max(1, cnt) >= 0.85;
+    return far / Math.max(1, cnt) >= 0.15;
   };
-  const maxRows = Math.round((limits.oyMax / 100) * h);
-  // Okraj končí tam, kde začíná souvislý pás obrazu (min. 3 % výšky) –
-  // jednotlivé řádky s textem nebo tečkou uvnitř okraje hledání nepřeruší.
   const K = Math.max(3, Math.round(h * 0.03));
-  const edgeRun = (rowAt) => {
-    if (!isMarginRow(rowAt(0))) return 0; // u kraje žádný okraj filmu není
-    let lastMargin = 0, content = 0;
-    for (let i = 0; i < maxRows; i++) {
-      if (isMarginRow(rowAt(i))) { lastMargin = i + 1; content = 0; }
-      else if (++content >= K) break;
+  let band = null, start = -1, last = -1;
+  for (let yy = 0; yy < h; yy++) {
+    if (!isContentRow(yy)) continue;
+    if (start < 0 || yy - last > K) {
+      if (start >= 0 && (!band || last - start > band[1] - band[0])) band = [start, last];
+      start = yy;
     }
-    return lastMargin;
-  };
-  let top = edgeRun((i) => i);
-  let bottom = edgeRun((i) => h - 1 - i);
+    last = yy;
+  }
+  if (start >= 0 && (!band || last - start > band[1] - band[0])) band = [start, last];
+  const maxRows = Math.round((limits.oyMax / 100) * h);
+  let top = band ? Math.min(maxRows, band[0]) : 0;
+  let bottom = band ? Math.min(maxRows, h - 1 - band[1]) : 0;
+
+  // Druhý pohled: souvislý okraj od kraje skenu (řádky skoro celé v barvě
+  // podložky; text těsně u obrazu ho nepřeruší). Z obou výsledků se bere
+  // větší – v políčku pak nezůstane proužek filmu.
+  if (base !== null) {
+    const isMarginRow = (yy) => {
+      let near = 0, cnt = 0;
+      for (let x = x0; x < x1; x += 2) {
+        if (Math.abs(img.y[yy * w + x] - base) < baseTol) near++;
+        cnt++;
+      }
+      return near / Math.max(1, cnt) >= 0.85;
+    };
+    const edgeRun = (rowAt) => {
+      if (!isMarginRow(rowAt(0))) return 0;
+      let lastMargin = 0, content = 0;
+      for (let i = 0; i < maxRows; i++) {
+        if (isMarginRow(rowAt(i))) { lastMargin = i + 1; content = 0; }
+        else if (++content >= K) break;
+      }
+      return lastMargin;
+    };
+    top = Math.max(top, edgeRun((i) => i));
+    bottom = Math.max(bottom, edgeRun((i) => h - 1 - i));
+  }
   // Kontrola podle formátu Nishiky N8000: na jedno běžné políčko 35mm filmu
   // (36 × 24 mm) dává dva snímky → snímek je zhruba 17 × 24 mm na výšku
   // (šířka : výška ≈ 0,72). Skener ale často kus výšky ořízne, takže na
