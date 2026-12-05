@@ -201,14 +201,21 @@ export function detectFrames(canvas, n, limits) {
   // skenu vychází poměr klidně až ~0,85. Mimo rozumné meze jde nejspíš o
   // tmavou oblohu splývající s filmem – pak věříme kratšímu okraji
   // (tmavá obloha okraj jen prodlouží, nikdy nezkrátí).
-  const NOMINAL_RATIO = 17 / 24;
+  const NOMINAL_RATIO = 0.72; // cca 17,3 × 24 mm
   const ratio = fw / Math.max(1, h - top - bottom);
-  if (ratio > 0.95 || ratio < 0.64) {
-    const fh = Math.min(h, fw / NOMINAL_RATIO);
+  const fh = Math.min(h, fw / NOMINAL_RATIO);
+  if (ratio > 0.95) {
+    // políčko vyšlo moc nízké → nejspíš tmavá obloha splynula s filmem:
+    // kratšímu okraji věříme, delší dopočítáme z poměru stran
     if (top <= bottom) bottom = Math.max(0, h - fh - top);
     else top = Math.max(0, h - fh - bottom);
-    if (top + bottom + fh > h + 1) top = bottom = Math.max(0, (h - fh) / 2);
+  } else if (ratio < 0.68) {
+    // políčko vyšlo fyzicky moc vysoké → v obraze zůstal kus okraje filmu
+    // (např. perforace); dopočítat menší okraj, větší nechat
+    if (top <= bottom) top = Math.max(top, h - fh - bottom);
+    else bottom = Math.max(bottom, h - fh - top);
   }
+  if (top + bottom + fh > h + 1 && ratio > 0.95) top = bottom = Math.max(0, (h - fh) / 2);
   const pctY = (px) => (px > 0 ? Math.min(limits.oyMax, ((px + 1) / h) * 100) : 0);
   const bestY = { ot: pctY(top), ob: pctY(bottom) };
 
