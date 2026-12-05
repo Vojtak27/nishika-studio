@@ -1,15 +1,19 @@
 // =========================================================================
 // NISHIKA N8000 STUDIO – klientská aplikace (vše běží v prohlížeči)
 // =========================================================================
-import { autoAlign } from './align.js?v=0.4.4';
-import { encodeGIF } from './gif.js?v=0.4.4';
-import { detectFrames } from './slicing.js?v=0.4.4';
+import { autoAlign } from './align.js?v=0.5.0';
+import { encodeGIF } from './gif.js?v=0.5.0';
+import { detectFrames } from './slicing.js?v=0.5.0';
+import { detectFilmType, computeNegativeParams, convertNegative } from './negative.js?v=0.5.0';
+import { isTiff, tiffToCanvas } from './tiff.js?v=0.5.0';
 
-export const APP_VERSION = '0.4.4';
+export const APP_VERSION = '0.5.0';
 const IMPORT_MAX_DIM = 1400; // max. rozměr jednoho snímku po importu (px)
 
 const state = {
   step: 1,
+  filmType: 'positive', // 'positive' | 'color' (barevný negativ) | 'bw' (ČB negativ)
+  filmTypeManual: false, // uživatel typ zvolil ručně → nepřepisovat automatikou
   importMode: '2pairs', // '2pairs' (typický výstup z laborky) | '1strip' | '4files'
   rawFour: [null, null, null, null], // HTMLImageElement or HTMLCanvasElement
   rawPairs: [null, null],
@@ -298,6 +302,9 @@ function generateDemoFrames() {
 
   loadFramesIntoWorkspace(demoCanvases);
   state.rawFour = demoCanvases;
+  state.filmType = 'positive';
+  state.filmTypeManual = false;
+  updateFilmTypeUI();
   render4FileSlots();
   showToast('Demo 3D fotky načteny! Zkus tlačítko "Automaticky zarovnat vše".', 'success');
   goToStep(2);
@@ -320,6 +327,7 @@ $('#btn-header-demo').addEventListener('click', generateDemoFrames);
 // STEP 1: IMPORT & SLICING LOGIC
 // =========================================================================
 function loadImageFromFile(file) {
+  if (isTiff(file)) return tiffToCanvas(file);
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -361,7 +369,7 @@ function imageToCanvas(img, maxDim = IMPORT_MAX_DIM) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, w, h);
   return c;
 }
 
@@ -392,6 +400,58 @@ $$('.import-mode-btn').forEach(btn => {
     $(`#import-${state.importMode}`).classList.remove('hidden');
   });
 });
+
+// =========================================================================
+// NEGATIV / POZITIV
+// Originály skenů se uchovávají (canvas.__src), převod jde kdykoli přepnout.
+// Parametry převodu jsou společné pro všechny skeny aktuálního režimu.
+// =========================================================================
+function currentRaws() {
+  if (state.importMode === '4files') return { list: state.rawFour, set: (i, c) => { state.rawFour[i] = c; } };
+  if (state.importMode === '2pairs') return { list: state.rawPairs, set: (i, c) => { state.rawPairs[i] = c; } };
+  return { list: [state.rawStrip], set: (_, c) => { state.rawStrip = c; } };
+}
+
+function updateFilmTypeUI() {
+  $$('.film-type-btn').forEach(b => {
+    const on = b.dataset.filmType === state.filmType;
+    b.classList.toggle('bg-kodak', on);
+    b.classList.toggle('text-black', on);
+    b.classList.toggle('text-zinc-300', !on);
+  });
+}
+
+function applyFilmType(detect = false) {
+  const { list, set } = currentRaws();
+  const originals = list.map(c => (c ? c.__src || c : null));
+  const loaded = originals.filter(Boolean);
+  if (!loaded.length) { updateFilmTypeUI(); return; }
+  if (detect && !state.filmTypeManual) {
+    const detected = detectFilmType(loaded);
+    if (detected !== state.filmType) {
+      state.filmType = detected;
+      if (detected === 'color') showToast('Rozpoznán barevný negativ – převádím na pozitiv. Přepnout jde nahoře.', 'info', 4500);
+    }
+  }
+  const params = state.filmType === 'positive' ? null : computeNegativeParams(loaded, state.filmType);
+  originals.forEach((orig, i) => {
+    if (!orig) return;
+    const c = params ? convertNegative(orig, params) : orig;
+    c.__src = orig;
+    set(i, c);
+  });
+  updateFilmTypeUI();
+}
+
+$$('.film-type-btn').forEach(btn => btn.addEventListener('click', () => {
+  state.filmType = btn.dataset.filmType;
+  state.filmTypeManual = true;
+  applyFilmType(false);
+  // překreslit náhled aktuálního režimu
+  if (state.importMode === '4files') syncFourFiles();
+  else if (state.importMode === '2pairs' && state.rawPairs.every(Boolean)) drawPairPreviews();
+  else if (state.importMode === '1strip' && state.rawStrip) drawStripPreview();
+}));
 
 // Mode A: 4 Separate Files
 function render4FileSlots() {
@@ -445,6 +505,7 @@ function render4FileSlots() {
       if (!f) return;
       const img = await loadImageFromFile(f);
       state.rawFour[i] = imageToCanvas(img, IMPORT_MAX_DIM);
+      applyFilmType(true);
       syncFourFiles();
     }));
 
@@ -472,6 +533,7 @@ $('#input-4files').addEventListener('change', fileHandler(async (e) => {
     const img = await loadImageFromFile(files[i]);
     state.rawFour[i] = imageToCanvas(img, IMPORT_MAX_DIM);
   }
+  applyFilmType(true);
   syncFourFiles();
 }));
 
@@ -528,6 +590,7 @@ $('#input-2pairs').addEventListener('change', fileHandler(async (e) => {
     state.rawPairs[1] = await load(files[0]);
   }
   $('#preview-2pairs-wrap').classList.remove('hidden');
+  applyFilmType(true);
   autoDetectSlices('2pairs');
 }));
 
@@ -637,6 +700,7 @@ $('#input-1strip').addEventListener('change', fileHandler(async (e) => {
   if (!f) return;
   state.rawStrip = imageToCanvas(await loadImageFromFile(f), IMPORT_MAX_DIM * 4);
   $('#preview-1strip-wrap').classList.remove('hidden');
+  applyFilmType(true);
   autoDetectSlices('1strip');
 }));
 
@@ -1730,4 +1794,23 @@ installButtons.forEach(b => b.addEventListener('click', async () => {
     showToast('V Safari klepni na tlačítko Sdílet (čtverec se šipkou) a zvol „Přidat na plochu“.', 'info', 7000);
   }
 }));
+
+// =========================================================================
+// VĚNOVÁNÍ – ukáže se při prvním spuštění, pak jen z patičky
+// =========================================================================
+const DEDICATION_KEY = 'nishika-dedication-seen';
+const dedication = $('#dedication-modal');
+const showDedication = () => { dedication.classList.remove('hidden'); dedication.classList.add('flex'); };
+const hideDedication = () => {
+  dedication.classList.add('hidden');
+  dedication.classList.remove('flex');
+  try { localStorage.setItem(DEDICATION_KEY, '1'); } catch { /* soukromý režim apod. */ }
+};
+$('#btn-close-dedication').addEventListener('click', hideDedication);
+$('#btn-show-dedication').addEventListener('click', showDedication);
+dedication.addEventListener('click', (e) => { if (e.target === dedication) hideDedication(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dedication.classList.contains('hidden')) hideDedication(); });
+let seenDedication = false;
+try { seenDedication = localStorage.getItem(DEDICATION_KEY) === '1'; } catch { /* ignorovat */ }
+if (!seenDedication) showDedication();
 

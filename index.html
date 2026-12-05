@@ -16,8 +16,8 @@
   <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Styly jsou předkompilované (npm run build) – žádný Tailwind z CDN za běhu.
        Parametr ?v= mění verze, aby prohlížeč nenačítal starý soubor z cache. -->
-  <link rel="stylesheet" href="assets/css/app.css?v=0.4.4" />
-  <script type="module" src="assets/js/app.js?v=0.4.4"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=0.5.0" />
+  <script type="module" src="assets/js/app.js?v=0.5.0"></script>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-kodak selection:text-black">
 
@@ -89,7 +89,7 @@
       <div class="bg-gradient-to-r from-panel via-panel to-amber-950/30 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 class="text-base sm:text-lg font-semibold text-white">1. Nahrání fotek z Nishiky N8000</h2>
-          <p class="text-xs sm:text-sm text-zinc-400 mt-1">Nahraj 4 samostatné snímky, 2 dvojice nebo 1 dlouhý naskenovaný pás. Vše se zpracovává přímo v tvém zařízení.</p>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-1">Nahraj skeny z laborky nebo z domácího skeneru – pozitiv i negativ, JPG i TIFF. Vše se zpracovává přímo v tvém zařízení, nic se nikam neposílá.</p>
         </div>
         <button id="btn-load-demo" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-kodak hover:bg-kodakHover text-black font-semibold text-sm shadow-lg shadow-amber-900/30 active:scale-95 transition flex items-center justify-center gap-2 shrink-0">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -110,6 +110,17 @@
         </button>
       </div>
 
+      <!-- Typ skenu: pozitiv / negativ -->
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 bg-panel border border-zinc-800 rounded-2xl px-4 py-3">
+        <span class="text-xs font-semibold text-zinc-300 whitespace-nowrap">Typ skenu:</span>
+        <div class="grid grid-cols-3 gap-1.5 bg-darkroom p-1 rounded-xl border border-zinc-800 flex-1 sm:flex-none">
+          <button data-film-type="positive" class="film-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-kodak text-black">Pozitiv</button>
+          <button data-film-type="color" class="film-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-zinc-300">Barevný negativ</button>
+          <button data-film-type="bw" class="film-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-zinc-300">ČB negativ</button>
+        </div>
+        <span class="text-[11px] text-zinc-500">Barevný negativ z domácího skeneru se pozná a převede sám. Umí i TIFF.</span>
+      </div>
+
       <!-- Mode A: 4 Separate Files -->
       <div id="import-4files" class="import-box hidden bg-panel border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -119,7 +130,7 @@
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat 4 soubory najednou
-            <input id="input-4files" type="file" accept="image/*" multiple class="hidden" />
+            <input id="input-4files" type="file" accept="image/*,.tif,.tiff" multiple class="hidden" />
           </label>
         </div>
 
@@ -137,7 +148,7 @@
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat 2 skeny
-            <input id="input-2pairs" type="file" accept="image/*" multiple class="hidden" />
+            <input id="input-2pairs" type="file" accept="image/*,.tif,.tiff" multiple class="hidden" />
           </label>
         </div>
         <div id="preview-2pairs-wrap" class="hidden space-y-4">
@@ -191,7 +202,7 @@
           </div>
           <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-panelLight hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white text-center transition">
             + Vybrat naskenovaný pás
-            <input id="input-1strip" type="file" accept="image/*" class="hidden" />
+            <input id="input-1strip" type="file" accept="image/*,.tif,.tiff" class="hidden" />
           </label>
         </div>
         <div id="preview-1strip-wrap" class="hidden space-y-4">
@@ -570,8 +581,24 @@
 
   </main>
 
+  <!-- Věnování (ukáže se při prvním spuštění) -->
+  <div id="dedication-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-5 bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="dedication-title">
+    <div class="relative max-w-md w-full bg-panel border border-kodak/40 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-4 overflow-hidden">
+      <div class="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-kodak/10 blur-2xl pointer-events-none"></div>
+      <div class="text-4xl" aria-hidden="true">🎄📷</div>
+      <h2 id="dedication-title" class="text-2xl font-bold text-white">Pro tátu</h2>
+      <div class="text-sm text-zinc-300 leading-relaxed space-y-3 text-left">
+        <p>Tati,</p>
+        <p>k Nishice, kterou jsi dostal k narozeninám, patří i vlastní temná komora. Tuhle aplikaci jsem udělal jen pro ni: nahraješ skeny, ona sama najde všechny čtyři snímky, srovná je a udělá z nich rozhýbanou 3D fotku – nebo kartu, se kterou se dá hýbat nakláněním telefonu.</p>
+        <p>Ať tě focení baví a ať je na co se dívat.</p>
+        <p class="text-right text-zinc-200">Veselé Vánoce 2026<br><span class="text-kodak font-semibold">Vojta</span></p>
+      </div>
+      <button id="btn-close-dedication" class="w-full py-3 rounded-xl bg-kodak hover:bg-kodakHover text-black font-semibold transition active:scale-95">Jdeme fotit</button>
+    </div>
+  </div>
+
   <footer class="max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 text-[11px] text-zinc-500 flex flex-wrap items-center justify-between gap-2">
-    <span>Nishika N8000 Studio <span id="app-version" class="font-mono text-zinc-400"></span> · vše se zpracovává lokálně v prohlížeči</span>
+    <span>Nishika N8000 Studio <span id="app-version" class="font-mono text-zinc-400"></span> · vše se zpracovává lokálně v prohlížeči · <button id="btn-show-dedication" class="underline hover:text-kodak">🎁 věnování</button></span>
     <a href="https://github.com/Vojtak27/nishika-studio" class="hover:text-kodak underline" target="_blank" rel="noopener">zdrojový kód</a>
   </footer>
 
