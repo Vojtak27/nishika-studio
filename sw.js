@@ -6,7 +6,7 @@
 //  - ostatní soubory (mají v URL ?v=verze): nejdřív cache, jinak síť
 //
 // VERSION mění skript `npm run bump -- x.y.z`.
-const VERSION = '0.5.2';
+const VERSION = '0.5.3';
 const CACHE = `nishika-studio-${VERSION}`;
 
 const SHELL = [

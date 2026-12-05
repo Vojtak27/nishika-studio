@@ -141,11 +141,16 @@ export function detectFrames(canvas, n, limits) {
   // souvislý pás řádků. Natištěný text, proužky, perforace nebo tečka z LED
   // v okraji filmu jsou jen tenké pruhy, takže se vezme nejdelší souvislý pás
   // (krátké tmavé úseky uvnitř obrazu do 1,5 % výšky ho nepřeruší).
+  const darkBase = base === null || base < 128;
   const isContentRow = (yy) => {
     if (base === null) return rowStd[yy] >= colP.T * 1.2;
+    // Obraz se od podložky liší směrem „do obrazu“: u běžného pozitivu je
+    // podložka nejtmavší místo, takže se počítá jen to, co je světlejší.
+    // Černé díry perforace (u převedeného negativu) tak obraz nejsou.
     let far = 0, cnt = 0;
     for (let x = x0; x < x1; x += 2) {
-      if (Math.abs(img.y[yy * w + x] - base) >= baseTol) far++;
+      const diff = img.y[yy * w + x] - base;
+      if (darkBase ? diff >= baseTol : -diff >= baseTol) far++;
       cnt++;
     }
     return far / Math.max(1, cnt) >= 0.15;
@@ -172,7 +177,8 @@ export function detectFrames(canvas, n, limits) {
     const isMarginRow = (yy) => {
       let near = 0, cnt = 0;
       for (let x = x0; x < x1; x += 2) {
-        if (Math.abs(img.y[yy * w + x] - base) < baseTol) near++;
+        const diff = img.y[yy * w + x] - base;
+        if (darkBase ? diff < baseTol : -diff < baseTol) near++; // díry perforace = okraj
         cnt++;
       }
       return near / Math.max(1, cnt) >= 0.85;
